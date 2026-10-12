@@ -18,6 +18,7 @@ import { RegionGuideManager } from "../components/content/RegionGuideManager";
 import { VehicleFleetManager } from "../components/vehicle/VehicleFleetManager";
 import { VehicleBookingsManager } from "../components/vehicle/VehicleBookingsManager";
 import { AirportTransferManager } from "../components/vehicle/AirportTransferManager";
+import { UserManager } from "../components/content/UserManager";
 
 export default function HostConsolePage() {
   const { user } = useHost();
@@ -60,7 +61,11 @@ export default function HostConsolePage() {
               </span>
               <span>/</span>
               <span className="text-[#5F6368]">
-                {isVehicleTab ? "Vehicle Rental System" : "Platform Config"}
+                {currentTab === "users"
+                  ? "Access & Identity"
+                  : isVehicleTab
+                  ? "Vehicle Rental System"
+                  : "Platform Config"}
               </span>
               <span>/</span>
               <span className="text-[#202124] font-medium">
@@ -88,7 +93,9 @@ export default function HostConsolePage() {
                   ? "Fleet & Vehicles"
                   : currentTab === "vehicles-bookings"
                   ? "Rental Bookings & Inquiries"
-                  : "Airport Transfer Rates (CMB)"}
+                  : currentTab === "vehicles-transfers"
+                  ? "Airport Transfer Rates (CMB)"
+                  : "User Management (IAM)"}
               </span>
             </div>
 
@@ -117,8 +124,10 @@ export default function HostConsolePage() {
               <VehicleFleetManager />
             ) : currentTab === "vehicles-bookings" ? (
               <VehicleBookingsManager />
-            ) : (
+            ) : currentTab === "vehicles-transfers" ? (
               <AirportTransferManager />
+            ) : (
+              <UserManager />
             )}
           </div>
 

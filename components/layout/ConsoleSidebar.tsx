@@ -21,6 +21,7 @@ import {
   ClipboardList,
   Plane,
   HeartHandshake,
+  Users,
 } from "lucide-react";
 
 export type NavItem =
@@ -36,7 +37,8 @@ export type NavItem =
   | "region-guides"
   | "vehicles-fleet"
   | "vehicles-bookings"
-  | "vehicles-transfers";
+  | "vehicles-transfers"
+  | "users";
 
 interface ConsoleSidebarProps {
   currentTab: NavItem;
@@ -53,6 +55,7 @@ export function ConsoleSidebar({
 }: ConsoleSidebarProps) {
   const [platformConfigOpen, setPlatformConfigOpen] = useState(true);
   const [vehicleSystemOpen, setVehicleSystemOpen] = useState(true);
+  const [accessManagementOpen, setAccessManagementOpen] = useState(true);
 
   return (
     <aside
@@ -480,6 +483,60 @@ export function ConsoleSidebar({
                     />
                     {!collapsed && (
                       <span className="truncate">Airport Transfers (CMB)</span>
+                    )}
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Parent Nav: Access & Identity (IAM) */}
+        <div className="pt-2 border-t border-[#DADCE0]">
+          <button
+            onClick={() => setAccessManagementOpen(!accessManagementOpen)}
+            className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#202124] hover:bg-[#F1F3F4] rounded-lg transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold text-[#1A73E8] bg-[#E8F0FE] px-1 py-0.2 rounded border border-[#C2E7FF]">
+                IAM
+              </span>
+              {!collapsed && (
+                <span className="truncate">Access & Identity</span>
+              )}
+            </div>
+            {!collapsed && (
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#5F6368] transition-transform duration-200 ${
+                  accessManagementOpen ? "rotate-0" : "-rotate-90"
+                }`}
+              />
+            )}
+          </button>
+
+          {accessManagementOpen && (
+            <div className={`mt-1 space-y-0.5 ${collapsed ? "" : "pl-3"}`}>
+              {/* Item: User Management */}
+              <div className="relative group">
+                <button
+                  onClick={() => onSelectTab("users")}
+                  title={collapsed ? "User & Host Management" : undefined}
+                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
+                    currentTab === "users"
+                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
+                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <Users
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        currentTab === "users"
+                          ? "text-[#1A73E8]"
+                          : "text-[#5F6368] group-hover:text-[#202124]"
+                      }`}
+                    />
+                    {!collapsed && (
+                      <span className="truncate">User Management</span>
                     )}
                   </div>
                 </button>
