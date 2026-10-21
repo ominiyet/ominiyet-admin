@@ -12,6 +12,7 @@ export interface WhySriLankaReason {
   latitude?: number;
   longitude?: number;
   imageUrl?: string;
+  videoUrl?: string;
   galleryImages?: string;
   bestTimeToVisit?: string;
   displayOrder: number;
@@ -31,6 +32,7 @@ export interface WhySriLankaFormData {
   latitude?: number;
   longitude?: number;
   imageUrl?: string;
+  videoUrl?: string;
   galleryImages?: string;
   bestTimeToVisit?: string;
   displayOrder?: number;

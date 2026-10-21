@@ -16,6 +16,11 @@ export interface Vehicle {
   specList?: string[];
   features?: string;
   featureList?: string[];
+  notAllowedThings?: string;
+  notAllowedList?: string[];
+  galleryImages?: string;
+  galleryImageList?: string[];
+  videoUrl?: string;
   recommendedFor?: string;
   displayOrder: number;
   active: boolean;
@@ -37,6 +42,9 @@ export interface VehicleFormData {
   description?: string;
   specs?: string;
   features?: string;
+  notAllowedThings?: string;
+  galleryImages?: string;
+  videoUrl?: string;
   recommendedFor?: string;
   displayOrder?: number;
   isActive?: boolean;

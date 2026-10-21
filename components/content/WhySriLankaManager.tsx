@@ -31,6 +31,8 @@ import {
 } from "lucide-react";
 import { ImageUploadInput } from "../common/ImageUploadInput";
 import { MultiImageUploadInput } from "../common/MultiImageUploadInput";
+import { VideoUploadInput } from "../common/VideoUploadInput";
+import ConfirmationModal from "../common/ConfirmationModal";
 
 // Popular Sri Lanka hubs for quick 1-click coordinate setup
 const LOCATION_PRESETS = [
@@ -58,6 +60,8 @@ export function WhySriLankaManager() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingReason, setEditingReason] = useState<WhySriLankaReason | null>(null);
   const [previewReason, setPreviewReason] = useState<WhySriLankaReason | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   // Form State
@@ -72,6 +76,7 @@ export function WhySriLankaManager() {
     latitude: 7.2906,
     longitude: 80.6337,
     imageUrl: "",
+    videoUrl: "",
     galleryImages: "",
     bestTimeToVisit: "Year-Round",
     displayOrder: 1,
@@ -100,21 +105,26 @@ export function WhySriLankaManager() {
     setTimeout(() => setSuccessMessage(null), 4000);
   };
 
+  const showError = (msg: string) => {
+    setError(msg);
+    setTimeout(() => setError(null), 5000);
+  };
+
   const handleOpenCreate = () => {
     setEditingReason(null);
     setFormData({
       title: "",
-      badge: "Highlight 2026",
+      badge: "",
       icon: "🏆",
       shortDescription: "",
       fullDescription: "",
-      propertyDetails:
-        "Ominiyet Villa provides bespoke luxury excursions, private chauffeur transport, and curated guest itineraries.",
-      locationName: "Central Highlands & Cultural Triangle",
+      propertyDetails: "",
+      locationName: "",
       latitude: 7.2906,
       longitude: 80.6337,
-      imageUrl: "https://images.unsplash.com/photo-1546708973-b339540b5162?w=1200&q=80",
-      galleryImages: "https://images.unsplash.com/photo-1546708973-b339540b5162?w=1200&q=80",
+      imageUrl: "",
+      videoUrl: "",
+      galleryImages: "",
       bestTimeToVisit: "Year-Round",
       displayOrder: reasons.length + 1,
       isActive: true,
@@ -135,6 +145,7 @@ export function WhySriLankaManager() {
       latitude: reason.latitude ?? 7.2906,
       longitude: reason.longitude ?? 80.6337,
       imageUrl: reason.imageUrl || "",
+      videoUrl: reason.videoUrl || "",
       galleryImages: reason.galleryImages || "",
       bestTimeToVisit: reason.bestTimeToVisit || "Year-Round",
       displayOrder: reason.displayOrder,
@@ -146,7 +157,7 @@ export function WhySriLankaManager() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title.trim() || !formData.shortDescription.trim() || !formData.icon.trim()) {
-      alert("Please fill in Title, Icon, and Short Description.");
+      showError("Please fill in Title, Icon, and Short Description.");
       return;
     }
 
@@ -162,20 +173,24 @@ export function WhySriLankaManager() {
       setModalOpen(false);
       loadReasons();
     } catch (err: any) {
-      alert(err?.message || "Failed to save reason.");
+      showError(err?.message || "Failed to save reason.");
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDelete = async (id: string, title: string) => {
-    if (!window.confirm(`Are you sure you want to delete "${title}"?`)) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      await whySriLankaService.deleteReason(id);
-      showToast(`Deleted "${title}".`);
+      setIsDeleting(true);
+      await whySriLankaService.deleteReason(deleteTarget.id);
+      showToast(`Deleted "${deleteTarget.title}".`);
+      setDeleteTarget(null);
       loadReasons();
     } catch (err: any) {
-      alert(err?.message || "Failed to delete reason.");
+      showError(err?.message || "Failed to delete reason.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -187,7 +202,7 @@ export function WhySriLankaManager() {
       );
       showToast(`Status toggled to ${updated.active ? "Active" : "Inactive"}.`);
     } catch (err: any) {
-      alert(err?.message || "Failed to toggle status.");
+      showError(err?.message || "Failed to toggle status.");
     }
   };
 
@@ -204,7 +219,7 @@ export function WhySriLankaManager() {
       await whySriLankaService.reorderReasons(updated.map((r) => r.id));
       showToast("Display order updated.");
     } catch (err: any) {
-      alert(err?.message || "Failed to save new order.");
+      showError(err?.message || "Failed to save new order.");
       loadReasons();
     }
   };
@@ -439,7 +454,7 @@ export function WhySriLankaManager() {
                         </button>
 
                         <button
-                          onClick={() => handleDelete(item.id, item.title)}
+                          onClick={() => setDeleteTarget({ id: item.id, title: item.title })}
                           className="p-1.5 hover:bg-[#FCE8E6] text-[#5F6368] hover:text-[#C5221F] rounded-md transition-colors cursor-pointer"
                           title="Delete Card"
                         >
@@ -693,6 +708,17 @@ export function WhySriLankaManager() {
                   helperText="Displayed on the main card and modal hero"
                 />
 
+                {/* Destination Video (Direct Cloudflare R2 Upload) */}
+                <VideoUploadInput
+                  label="Destination Highlight Video (Optional)"
+                  aspectRatioLabel="16:9"
+                  value={formData.videoUrl || ""}
+                  onChange={(url) => setFormData({ ...formData, videoUrl: url })}
+                  folder="why-sri-lanka/videos"
+                  placeholder="https://... or upload destination video to Cloudflare R2"
+                  helperText="Upload or provide an MP4/WebM video showcased in the modal media viewer"
+                />
+
                 {/* Modal Gallery Images */}
                 <MultiImageUploadInput
                   label="Modal Image Gallery"
@@ -901,6 +927,21 @@ export function WhySriLankaManager() {
           </div>
         </div>
       )}
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={!!deleteTarget}
+        onClose={() => {
+          if (!isDeleting) setDeleteTarget(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Reason Card?"
+        message={`Are you sure you want to delete "${deleteTarget?.title}"? This item will be removed from the public "Why Sri Lanka" section.`}
+        confirmText="Yes, Delete Card"
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={isDeleting}
+      />
     </div>
   );
 }

@@ -481,28 +481,36 @@ export const UnmissableSpotManager: React.FC = () => {
 
       {/* ── Create / Edit Dialog ── */}
       {isDialogOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl border border-gray-100 my-8 overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl max-w-xl md:max-w-3xl w-full max-h-[92vh] flex flex-col font-sans overflow-hidden my-auto animate-in fade-in zoom-in-95">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
-              <div>
-                <h3 className="text-base font-bold text-[#1A1A2E]">
-                  {editingSpot ? "Edit Unmissable Spot" : "Add New Unmissable Spot"}
-                </h3>
-                <p className="text-xs text-gray-500">
-                  Configure homepage spot details, photo upload, YouTube tour, and link.
-                </p>
+            <div className="px-4 sm:px-6 py-3.5 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#FFF2E8] text-[#FF6500] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1A1A2E]">
+                    {editingSpot ? "Edit Unmissable Spot" : "Add New Unmissable Spot"}
+                  </h3>
+                  <p className="text-[11px] text-gray-500 hidden sm:block">
+                    Configure homepage carousel card, photo upload, YouTube 4K tour, and details.
+                  </p>
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => setIsDialogOpen(false)}
-                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 cursor-pointer"
+                className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 cursor-pointer transition-colors"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmit} className="p-6 space-y-6">
+            <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              {/* Scrollable Form Body */}
+              <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5 text-xs overscroll-contain">
               {/* Presets Quick Fill */}
               <div>
                 <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-2">
@@ -714,36 +722,38 @@ export const UnmissableSpotManager: React.FC = () => {
                   )
                 )}
               </div>
-
-              {/* Active Toggle */}
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="isActiveSpot"
-                  checked={formData.isActive}
-                  onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                  className="w-4 h-4 text-[#FF6500] rounded border-gray-300 focus:ring-[#FF6500]"
-                />
-                <label htmlFor="isActiveSpot" className="text-xs font-semibold text-gray-700 cursor-pointer">
-                  Spot is active and visible in the homepage carousel
-                </label>
               </div>
 
-              {/* Modal Actions */}
-              <div className="pt-4 border-t border-gray-100 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsDialogOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-50 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-[#FF6500] hover:bg-[#e05900] text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
-                >
-                  {editingSpot ? "Update Spot" : "Create Spot"}
-                </button>
+              {/* Sticky Modal Footer */}
+              <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-gray-100 bg-[#F8F9FA] flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="flex items-center gap-2 self-start sm:self-center">
+                  <input
+                    type="checkbox"
+                    id="isActiveSpot"
+                    checked={formData.isActive}
+                    onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+                    className="w-4 h-4 text-[#FF6500] rounded border-gray-300 focus:ring-[#FF6500] cursor-pointer"
+                  />
+                  <label htmlFor="isActiveSpot" className="text-xs font-semibold text-gray-700 cursor-pointer select-none">
+                    Spot is active and visible in homepage carousel
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsDialogOpen(false)}
+                    className="flex-1 sm:flex-initial px-4 py-2 rounded-lg border border-gray-200 bg-white text-gray-600 text-xs font-semibold hover:bg-gray-100 cursor-pointer transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 sm:flex-initial px-5 py-2 rounded-lg bg-[#FF6500] hover:bg-[#e05900] text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+                  >
+                    {editingSpot ? "Update Spot" : "Create Spot"}
+                  </button>
+                </div>
               </div>
             </form>
           </div>

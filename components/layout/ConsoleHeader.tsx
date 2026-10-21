@@ -30,7 +30,7 @@ export function ConsoleHeader({ onToggleSidebar, sidebarOpen }: ConsoleHeaderPro
   const [projectOpen, setProjectOpen] = useState(false);
 
   const MAIN_URL =
-    process.env.NEXT_PUBLIC_MAIN_URL?.replace(/\/$/, "") || "http://localhost:3000";
+    process.env.NEXT_PUBLIC_MAIN_URL?.replace(/\/$/, "") || "https://ominiyet.com";
 
   const hostName =
     user?.firstName && user?.lastName
@@ -39,9 +39,9 @@ export function ConsoleHeader({ onToggleSidebar, sidebarOpen }: ConsoleHeaderPro
 
   const hostPhone = user?.contactNumber
     ? `+${user.dialCode || "94"} ${user.contactNumber}`
-    : "+94 0714911257";
+    : "+94 70 645 9413";
 
-  const hostEmail = user?.email || "admin@ominiyet.com";
+  const hostEmail = user?.email || "hasikasandaruwan.info@gmail.com";
 
   return (
     <header className="sticky top-0 z-50 h-12 bg-white border-b border-[#DADCE0] text-[#202124] flex items-center justify-between px-3 select-none text-sm font-sans">

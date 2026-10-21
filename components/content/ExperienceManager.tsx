@@ -228,7 +228,7 @@ export const ExperienceManager: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1A7A6E]/10 text-[#1A7A6E] uppercase tracking-wider">
-              Experiences Section
+              Activities Section
             </span>
             <span className="text-xs text-gray-500">• {experiences.length} Activities</span>
           </div>

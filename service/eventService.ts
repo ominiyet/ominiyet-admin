@@ -5,6 +5,9 @@ export interface IslandEvent {
   slug: string;
   title: string;
   dateText: string;
+  eventDate?: string;
+  endDate?: string;
+  category?: string;
   badgeText?: string;
   icon: string;
   description: string;
@@ -22,6 +25,9 @@ export interface IslandEventFormData {
   slug?: string;
   title: string;
   dateText: string;
+  eventDate?: string;
+  endDate?: string;
+  category?: string;
   badgeText?: string;
   icon: string;
   description: string;
@@ -66,4 +72,10 @@ export const eventService = {
   async reorderEvents(ids: string[]): Promise<void> {
     await http.put("/api/v1/admin/events/reorder", ids);
   },
+
+  async syncSriLankaCalendar(year: number = 2026): Promise<IslandEvent[]> {
+    const res = await http.post<IslandEvent[]>(`/api/v1/admin/events/sync-sri-lanka-calendar?year=${year}`);
+    return res.data;
+  },
 };
+

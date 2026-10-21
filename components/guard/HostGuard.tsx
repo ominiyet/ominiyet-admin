@@ -39,7 +39,7 @@ export function HostGuard({ children }: HostGuardProps) {
   const AUTH_URL =
     process.env.NEXT_PUBLIC_AUTH_URL?.replace(/\/$/, "") || "http://localhost:3001";
   const MAIN_URL =
-    process.env.NEXT_PUBLIC_MAIN_URL?.replace(/\/$/, "") || "http://localhost:3000";
+    process.env.NEXT_PUBLIC_MAIN_URL?.replace(/\/$/, "") || "https://ominiyet.com";
 
   const verify = useCallback(async () => {
     setIsLoading(true);

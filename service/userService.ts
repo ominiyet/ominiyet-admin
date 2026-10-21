@@ -46,7 +46,45 @@ export interface UserUpdateDto {
   isActive?: boolean;
 }
 
+export interface PhoneInviteDto {
+  firstName: string;
+  lastName: string;
+  email?: string;
+  phone: string;
+  dialCode?: string;
+  isoCode?: string;
+  role?: string;
+}
+
+export interface PhoneInviteVerifyDto {
+  phone: string;
+  dialCode?: string;
+  isoCode?: string;
+  otp: string;
+  role?: string;
+}
+
+export interface OtpSentResult {
+  message: string;
+  maskedTarget: string;
+  expiresInSeconds: number;
+  devOtp?: string;
+}
+
 export const userService = {
+  /**
+   * Initiate user addition via Phone OTP
+   */
+  async initiatePhoneInvite(dto: PhoneInviteDto): Promise<ApiResponse<OtpSentResult>> {
+    return http.post<OtpSentResult>("/api/v1/users/phone-invite/initiate", dto);
+  },
+
+  /**
+   * Verify Phone OTP and complete user addition
+   */
+  async verifyPhoneInvite(dto: PhoneInviteVerifyDto): Promise<ApiResponse<UserItem>> {
+    return http.post<UserItem>("/api/v1/users/phone-invite/verify", dto);
+  },
   /**
    * Fetch all users with optional filtering
    */

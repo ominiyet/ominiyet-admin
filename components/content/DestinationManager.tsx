@@ -32,9 +32,12 @@ import {
   ShieldCheck,
   ShoppingBag,
   Info,
+  Compass,
 } from "lucide-react";
 import { ImageUploadInput } from "../common/ImageUploadInput";
 import { MultiImageUploadInput } from "../common/MultiImageUploadInput";
+import ConfirmationModal from "../common/ConfirmationModal";
+import { UnmissableSpotManager } from "./UnmissableSpotManager";
 
 // Helper to extract YouTube Video ID
 export function getYouTubeVideoId(url?: string): string | null {
@@ -58,10 +61,12 @@ const DESTINATION_PRESETS = [
 
 export function DestinationManager() {
   const [destinations, setDestinations] = useState<Destination[]>([]);
+  const [activeTab, setActiveTab] = useState<"tours" | "carousel">("tours");
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRegionFilter, setSelectedRegionFilter] = useState("all");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -70,6 +75,8 @@ export function DestinationManager() {
 
   // Preview State
   const [previewDestination, setPreviewDestination] = useState<Destination | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState<DestinationFormData>({
@@ -120,6 +127,11 @@ export function DestinationManager() {
   const showToast = (msg: string) => {
     setSuccessMessage(msg);
     setTimeout(() => setSuccessMessage(null), 4000);
+  };
+
+  const showError = (msg: string) => {
+    setErrorMessage(msg);
+    setTimeout(() => setErrorMessage(null), 5000);
   };
 
   const handleOpenCreate = () => {
@@ -191,7 +203,7 @@ export function DestinationManager() {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.tag.trim() || !formData.imageUrl.trim()) {
-      alert("Please fill in Destination Name, Category Tag, and Cover Image.");
+      showError("Please fill in Destination Name, Category Tag, and Cover Image.");
       return;
     }
 
@@ -207,20 +219,24 @@ export function DestinationManager() {
       setModalOpen(false);
       loadDestinations();
     } catch (err: any) {
-      alert(err?.message || "Failed to save destination.");
+      showError(err?.message || "Failed to save destination.");
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete "${name}"?`)) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      await destinationService.deleteDestination(id);
-      showToast(`Deleted "${name}".`);
+      setIsDeleting(true);
+      await destinationService.deleteDestination(deleteTarget.id);
+      showToast(`Deleted "${deleteTarget.name}".`);
+      setDeleteTarget(null);
       loadDestinations();
     } catch (err: any) {
-      alert(err?.message || "Failed to delete destination.");
+      showError(err?.message || "Failed to delete destination.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -232,7 +248,7 @@ export function DestinationManager() {
         prev.map((d) => (d.id === id ? { ...d, active: updated.active } : d))
       );
     } catch (err: any) {
-      alert(err?.message || "Failed to update status.");
+      showError(err?.message || "Failed to update status.");
     }
   };
 
@@ -250,7 +266,7 @@ export function DestinationManager() {
       await loadDestinations();
       showToast("Destination display order updated.");
     } catch (err: any) {
-      alert(err?.message || "Failed to update order.");
+      showError(err?.message || "Failed to update order.");
     }
   };
 
@@ -270,50 +286,82 @@ export function DestinationManager() {
 
   return (
     <div className="space-y-5">
-      {/* ── Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#DADCE0]">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-medium text-[#202124] tracking-tight">
-              Destinations (2026) Management
-            </h2>
-            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#E8F0FE] text-[#1A73E8]">
-              {destinations.length} Places Total
-            </span>
-          </div>
-          <p className="text-xs text-[#5F6368] mt-1">
-            Manage Island&apos;s Finest Places, YouTube travel video showcase, foreigner travel guides, and GPS coordinates.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={loadDestinations}
-            className="p-2 rounded hover:bg-[#F1F3F4] text-[#5F6368] hover:text-[#202124] border border-[#DADCE0] transition-colors cursor-pointer"
-            title="Refresh Destinations"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          </button>
-
-          <a
-            href="http://localhost:3000/destinations"
-            target="_blank"
-            rel="noreferrer"
-            className="px-3 py-1.5 rounded border border-[#DADCE0] hover:bg-[#F8F9FA] text-xs font-medium text-[#202124] flex items-center gap-1.5 transition-colors"
-          >
-            <span>View Website</span>
-            <ExternalLink className="w-3 h-3 text-[#5F6368]" />
-          </a>
-
-          <button
-            onClick={handleOpenCreate}
-            className="px-3.5 py-1.5 rounded bg-[#1A73E8] hover:bg-[#174EA6] text-xs font-semibold text-white flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Destination</span>
-          </button>
-        </div>
+      {/* ── Sub Navigation Tabs: Tours & Destinations vs Homepage Carousel Cards ── */}
+      <div className="flex items-center gap-2 border-b border-[#DADCE0] pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab("tours")}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            activeTab === "tours"
+              ? "bg-[#1A73E8] text-white shadow-xs"
+              : "bg-white text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124] border border-[#DADCE0]"
+          }`}
+        >
+          <Compass className="w-4 h-4" />
+          <span>All Tours & Full Guides ({destinations.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("carousel")}
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            activeTab === "carousel"
+              ? "bg-[#FF6500] text-white shadow-xs"
+              : "bg-white text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124] border border-[#DADCE0]"
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          <span>Homepage 2026 Carousel Spots</span>
+        </button>
       </div>
+
+      {activeTab === "carousel" ? (
+        <UnmissableSpotManager />
+      ) : (
+        <>
+          {/* ── Header ── */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-[#DADCE0]">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-medium text-[#202124] tracking-tight">
+                  Tours & Destinations Management
+                </h2>
+                <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#E8F0FE] text-[#1A73E8]">
+                  {destinations.length} Tours Total
+                </span>
+              </div>
+              <p className="text-xs text-[#5F6368] mt-1">
+                Manage Island&apos;s Finest Tours, Cloudflare R2 photo uploads, YouTube 4K video showcase, foreigner travel guides, and GPS coordinates.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={loadDestinations}
+                className="p-2 rounded hover:bg-[#F1F3F4] text-[#5F6368] hover:text-[#202124] border border-[#DADCE0] transition-colors cursor-pointer"
+                title="Refresh Tours"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+              </button>
+
+              <a
+                href={`${process.env.NEXT_PUBLIC_MAIN_URL?.replace(/\/$/, "") || "https://ominiyet.com"}/destinations`}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-1.5 rounded border border-[#DADCE0] hover:bg-[#F8F9FA] text-xs font-medium text-[#202124] flex items-center gap-1.5 transition-colors"
+              >
+                <span>View Website</span>
+                <ExternalLink className="w-3 h-3 text-[#5F6368]" />
+              </a>
+
+              <button
+                onClick={handleOpenCreate}
+                className="px-3.5 py-1.5 rounded bg-[#1A73E8] hover:bg-[#174EA6] text-xs font-semibold text-white flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Tour</span>
+              </button>
+            </div>
+          </div>
 
       {/* ── Toast ── */}
       {successMessage && (
@@ -323,6 +371,18 @@ export function DestinationManager() {
             <span>{successMessage}</span>
           </div>
           <button onClick={() => setSuccessMessage(null)} className="text-[#137333]">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="p-3 rounded-lg bg-[#FCE8E6] border border-[#FAD2CF] text-[#C5221F] text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-[#D93025]" />
+            <span>{errorMessage}</span>
+          </div>
+          <button onClick={() => setErrorMessage(null)} className="text-[#C5221F]">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -470,7 +530,7 @@ export function DestinationManager() {
                             {dest.sub}
                           </p>
                           <p className="text-[10px] text-[#5F6368] font-mono">
-                            slug: /destinations/{dest.slug}
+                            URL: /destinations/{dest.id}
                           </p>
                         </div>
                       </td>
@@ -559,7 +619,7 @@ export function DestinationManager() {
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
-                            onClick={() => handleDelete(dest.id, dest.name)}
+                            onClick={() => setDeleteTarget({ id: dest.id, name: dest.name })}
                             className="p-1.5 rounded hover:bg-[#FCE8E6] text-[#5F6368] hover:text-[#C5221F] transition-colors cursor-pointer"
                             title="Delete Destination"
                           >
@@ -575,33 +635,80 @@ export function DestinationManager() {
           </table>
         </div>
       </div>
+      </>
+      )}
 
-      {/* ── Create / Edit Modal ── */}
+      {/* ── Create / Edit Tour Modal (100% Responsive with Fixed Header & Sticky Footer) ── */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
-          <div className="bg-white rounded-2xl shadow-2xl border border-[#DADCE0] max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
-            {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-[#DADCE0] flex items-center justify-between bg-white shrink-0">
-              <div>
-                <h3 className="text-base font-semibold text-[#202124]">
-                  {editingDestination ? `Edit Destination: ${editingDestination.name}` : "Create New Destination"}
-                </h3>
-                <p className="text-xs text-[#5F6368]">
-                  Fill in destination media, YouTube showcase, and comprehensive traveler guidance.
-                </p>
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-[#DADCE0] shadow-2xl w-full max-w-xl md:max-w-3xl lg:max-w-4xl max-h-[92vh] flex flex-col font-sans overflow-hidden my-auto animate-in fade-in zoom-in-95">
+            {/* Fixed Modal Header */}
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-[#DADCE0] bg-white shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#E8F0FE] text-[#1A73E8] flex items-center justify-center shrink-0">
+                  <Compass className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-sm sm:text-base text-[#202124]">
+                    {editingDestination ? `Edit Tour / Destination: ${editingDestination.name}` : "Create New Tour / Destination"}
+                  </h3>
+                  <p className="text-[11px] text-[#5F6368] hidden sm:block">
+                    R2 file uploads, YouTube 4K video showcase, map locations, and foreigner travel guides
+                  </p>
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] hover:text-[#202124] transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Modal Body */}
-            <form onSubmit={handleSave} className="flex-1 overflow-y-auto p-6 space-y-6 text-xs">
-              {/* SECTION 1: Basic Details */}
-              <div className="space-y-4">
+            {/* Modal Form */}
+            <form onSubmit={handleSave} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              {/* Scrollable Form Body */}
+              <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5 text-xs overscroll-contain">
+                {/* Presets Quick Fill */}
+                <div className="p-3 rounded-xl border border-[#DADCE0] bg-[#F8F9FA]">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#1A73E8] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Quick Preset Autofill
+                    </span>
+                    <span className="text-[10px] text-[#5F6368]">Click any destination to auto-populate GPS coordinates and info</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DESTINATION_PRESETS.map((preset) => (
+                      <button
+                        key={preset.name}
+                        type="button"
+                        onClick={() => {
+                          setFormData({
+                            ...formData,
+                            name: preset.name,
+                            region: preset.region,
+                            regionLabel: preset.regionLabel,
+                            locationName: `${preset.name}, Sri Lanka`,
+                            latitude: preset.lat,
+                            longitude: preset.lng,
+                          });
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                          formData.name === preset.name
+                            ? "bg-[#1A73E8] text-white border-[#1A73E8]"
+                            : "bg-white text-[#3C4043] border-[#DADCE0] hover:bg-[#E8F0FE] hover:text-[#1A73E8]"
+                        }`}
+                      >
+                        {preset.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* SECTION 1: Basic Details */}
+                <div className="space-y-4">
                 <div className="flex items-center justify-between border-b border-[#E8F0FE] pb-1">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-[#1A73E8]">
                     1. Identity & Card Presentation
@@ -1052,34 +1159,55 @@ export function DestinationManager() {
                     />
                   </div>
                 </div>
+
+                {/* Google Maps link preview */}
+                {formData.latitude && formData.longitude && (
+                  <div className="pt-2">
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${formData.latitude},${formData.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E8F0FE] text-[#1A73E8] border border-[#C2E7FF] text-xs font-semibold hover:bg-[#D2E3FC] transition-colors"
+                    >
+                      <MapPin className="w-3.5 h-3.5" />
+                      <span>Verify Pin on Google Maps ({formData.latitude.toFixed(4)}°N, {formData.longitude.toFixed(4)}°E)</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
               </div>
 
-              {/* SECTION 5: Status */}
-              <div className="flex items-center justify-between pt-2 border-t border-[#DADCE0]">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#202124]">
+              {/* Sticky Modal Footer */}
+              <div className="shrink-0 px-4 sm:px-6 py-3.5 border-t border-[#DADCE0] bg-[#F8F9FA] flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="flex items-center gap-2 self-start sm:self-center">
                   <input
                     type="checkbox"
+                    id="isTourActiveToggle"
                     checked={formData.isActive || false}
                     onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                    className="rounded text-[#1A73E8]"
+                    className="rounded text-[#1A73E8] w-4 h-4 cursor-pointer focus:ring-0"
                   />
-                  <span>Active & Published on Website</span>
-                </label>
+                  <label htmlFor="isTourActiveToggle" className="text-xs text-[#202124] font-medium cursor-pointer select-none">
+                    Active & Published on Website
+                  </label>
+                </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto shrink-0">
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="px-4 py-2 border border-[#DADCE0] rounded-lg text-xs font-medium text-[#5F6368] hover:bg-[#F1F3F4] transition-colors cursor-pointer"
+                    className="flex-1 sm:flex-initial px-4 py-2 border border-[#DADCE0] bg-white rounded-lg text-xs font-medium text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124] transition-colors cursor-pointer"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="px-5 py-2 bg-[#1A73E8] hover:bg-[#174EA6] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                    className="flex-1 sm:flex-initial px-5 py-2 bg-[#1A73E8] hover:bg-[#174EA6] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-1.5"
                   >
-                    {isSaving ? "Saving..." : editingDestination ? "Update Destination" : "Create Destination"}
+                    {isSaving && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{editingDestination ? "Update Tour" : "Create Tour"}</span>
                   </button>
                 </div>
               </div>
@@ -1088,30 +1216,32 @@ export function DestinationManager() {
         </div>
       )}
 
-      {/* ── Preview Modal ── */}
+      {/* ── Preview Modal (100% Responsive) ── */}
       {previewDestination && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-[#DADCE0]">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl border border-[#DADCE0] max-w-xl md:max-w-2xl w-full max-h-[92vh] flex flex-col font-sans overflow-hidden my-auto animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#DADCE0] bg-white shrink-0">
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm text-[#202124]">
                   {previewDestination.name}
                 </span>
                 {previewDestination.badgeText && (
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FF6500] text-white">
-                    {previewDestination.badgeIcon} {previewDestination.badgeText}
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FF6500] text-white flex items-center gap-1">
+                    {previewDestination.badgeIcon && <span>{previewDestination.badgeIcon}</span>}
+                    <span>{previewDestination.badgeText}</span>
                   </span>
                 )}
               </div>
               <button
+                type="button"
                 onClick={() => setPreviewDestination(null)}
-                className="p-1 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] cursor-pointer"
+                className="p-1.5 rounded-full hover:bg-[#F1F3F4] text-[#5F6368] hover:text-[#202124] transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-4">
+            <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs overscroll-contain">
               <div className="relative w-full h-52 rounded-xl overflow-hidden bg-slate-100">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -1125,10 +1255,10 @@ export function DestinationManager() {
                 <div>
                   <h4 className="font-semibold text-xs text-[#202124] mb-1 flex items-center gap-1.5">
                     <Play className="w-3.5 h-3.5 fill-red-600 text-red-600" />
-                    <span>YouTube Video Showcase</span>
+                    <span>YouTube 4K Video Showcase</span>
                   </h4>
                   {getYouTubeVideoId(previewDestination.youtubeVideoUrl) && (
-                    <div className="relative w-full aspect-video rounded-lg overflow-hidden border border-[#DADCE0]">
+                    <div className="relative w-full aspect-video rounded-lg overflow-hidden border border-[#DADCE0] bg-black">
                       <iframe
                         src={`https://www.youtube.com/embed/${getYouTubeVideoId(
                           previewDestination.youtubeVideoUrl
@@ -1142,9 +1272,25 @@ export function DestinationManager() {
                 </div>
               )}
 
+              {previewDestination.galleryImages && (
+                <div>
+                  <h4 className="font-semibold text-xs text-[#202124] mb-1.5">
+                    Detail Photo Gallery ({previewDestination.galleryImages.split(",").filter(Boolean).length} Photos)
+                  </h4>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                    {previewDestination.galleryImages.split(",").filter(Boolean).map((imgUrl, i) => (
+                      <div key={i} className="aspect-video rounded-lg overflow-hidden border border-[#DADCE0] bg-slate-100">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={imgUrl.trim()} alt="" className="w-full h-full object-cover" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {previewDestination.overview && (
                 <div>
-                  <h4 className="font-semibold text-xs text-[#202124] mb-1">Overview</h4>
+                  <h4 className="font-semibold text-xs text-[#202124] mb-1">Overview & History</h4>
                   <p className="text-xs text-[#5F6368] leading-relaxed">
                     {previewDestination.overview}
                   </p>
@@ -1160,11 +1306,64 @@ export function DestinationManager() {
                   <span className="font-semibold text-[#202124] block">Duration</span>
                   <span className="text-[#5F6368]">{previewDestination.recommendedDuration || "Full Day"}</span>
                 </div>
+                <div>
+                  <span className="font-semibold text-[#202124] block">Distance from Villa</span>
+                  <span className="text-[#5F6368]">{previewDestination.distanceFromVilla || "Contact host"}</span>
+                </div>
+                <div>
+                  <span className="font-semibold text-[#202124] block">Entrance Tickets</span>
+                  <span className="text-[#5F6368]">{previewDestination.ticketInfo || "Standard rate"}</span>
+                </div>
               </div>
+
+              {previewDestination.locationName && (
+                <div className="flex items-center justify-between p-3 rounded-lg bg-[#E8F0FE]/50 border border-[#C2E7FF]">
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-[#1A73E8]" />
+                    <span className="font-medium text-[#202124]">{previewDestination.locationName}</span>
+                  </div>
+                  {previewDestination.latitude && previewDestination.longitude && (
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${previewDestination.latitude},${previewDestination.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-[#1A73E8] font-semibold hover:underline flex items-center gap-1"
+                    >
+                      <span>Open in Maps</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3 border-t border-[#DADCE0] bg-[#F8F9FA] flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setPreviewDestination(null)}
+                className="px-4 py-1.5 rounded-lg border border-[#DADCE0] bg-white text-xs font-medium text-[#5F6368] hover:bg-[#F1F3F4] cursor-pointer"
+              >
+                Close Preview
+              </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={!!deleteTarget}
+        onClose={() => {
+          if (!isDeleting) setDeleteTarget(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Destination?"
+        message={`Are you sure you want to delete "${deleteTarget?.name}"? All associated guides and travel packages linking to this destination may be affected.`}
+        confirmText="Yes, Delete Destination"
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={isDeleting}
+      />
     </div>
   );
 }

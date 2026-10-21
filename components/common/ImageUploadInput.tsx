@@ -79,22 +79,26 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
   return (
     <div className="space-y-2">
       {/* Label & Requirement */}
-      <div className="flex items-center justify-between">
-        <label className="block text-xs font-semibold text-[#202124]">
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
+        <label className="block text-xs font-semibold text-[#202124] shrink-0">
           {label} {required && <span className="text-red-500">*</span>}
         </label>
-        {helperText && <span className="text-[11px] text-[#5F6368]">{helperText}</span>}
+        {helperText && (
+          <span className="text-[11px] text-[#5F6368] leading-tight sm:text-right">
+            {helperText}
+          </span>
+        )}
       </div>
 
       {/* URL Input with Upload Button */}
-      <div className="flex gap-2">
+      <div className="flex flex-col sm:flex-row gap-2">
         <input
           type="url"
           value={value || ""}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           required={required}
-          className="flex-1 text-xs px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8]"
+          className="flex-1 text-xs px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] min-w-0"
         />
 
         <input
@@ -109,7 +113,7 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
           type="button"
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploading}
-          className="px-3 py-2 bg-[#E8F0FE] hover:bg-[#D2E3FC] text-[#1A73E8] border border-[#D2E3FC] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
+          className="px-3 py-2 bg-[#E8F0FE] hover:bg-[#D2E3FC] text-[#1A73E8] border border-[#D2E3FC] rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
         >
           {isUploading ? (
             <>
@@ -140,8 +144,8 @@ export const ImageUploadInput: React.FC<ImageUploadInputProps> = ({
             />
           </div>
 
-          <div className="p-2 bg-white flex items-center justify-between border-t border-[#DADCE0] text-xs">
-            <span className="text-[11px] text-[#5F6368] truncate max-w-xs">{value}</span>
+          <div className="p-2 bg-white flex items-center justify-between border-t border-[#DADCE0] text-xs gap-2">
+            <span className="text-[11px] text-[#5F6368] truncate max-w-[160px] sm:max-w-xs">{value}</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"

@@ -1,6 +1,6 @@
-"use client";
-
 import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   SlidersHorizontal,
   Image as ImageIcon,
@@ -8,54 +8,74 @@ import {
   ChevronRight,
   ChevronLeft,
   Pin,
-  Sparkles,
-  Layers,
-  Compass,
-  Flame,
-  Palmtree,
-  CalendarDays,
-  Backpack,
-  Sun,
-  MapPin,
-  Car,
-  ClipboardList,
-  Plane,
-  HeartHandshake,
   Users,
+  ShieldCheck,
+  Globe,
+  Compass,
+  BedDouble,
+  Car,
+  Smile,
+  Calendar,
+  ShoppingBag,
 } from "lucide-react";
 
 export type NavItem =
   | "hero"
-  | "why-sri-lanka"
-  | "why-ominiyet"
-  | "destinations"
-  | "unmissable-spots"
-  | "experiences"
-  | "events"
   | "packages"
-  | "when-to-visit"
-  | "region-guides"
-  | "vehicles-fleet"
-  | "vehicles-bookings"
-  | "vehicles-transfers"
+  | "rooms"
+  | "fleet"
+  | "for-kids"
+  | "events"
+  | "products"
+  | "visitors"
+  | "admin-users"
+  | "general-users"
   | "users";
 
 interface ConsoleSidebarProps {
-  currentTab: NavItem;
-  onSelectTab: (tab: NavItem) => void;
+  currentTab?: NavItem;
+  onSelectTab?: (tab: NavItem) => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
 }
 
 export function ConsoleSidebar({
-  currentTab = "hero",
+  currentTab,
   onSelectTab,
   collapsed = false,
   onToggleCollapse,
 }: ConsoleSidebarProps) {
-  const [platformConfigOpen, setPlatformConfigOpen] = useState(true);
-  const [vehicleSystemOpen, setVehicleSystemOpen] = useState(true);
-  const [accessManagementOpen, setAccessManagementOpen] = useState(true);
+  const pathname = usePathname() || "";
+  const [platformConfigManual, setPlatformConfigManual] = useState<boolean | null>(null);
+  const [accessManagementManual, setAccessManagementManual] = useState<boolean | null>(null);
+
+  const isHeroActive =
+    pathname === "/" || pathname === "/hero" || pathname.startsWith("/hero/") || currentTab === "hero";
+  const isPackagesActive =
+    pathname.startsWith("/packages") || currentTab === "packages";
+  const isRoomsActive =
+    pathname.startsWith("/rooms") || currentTab === "rooms";
+  const isFleetActive =
+    pathname.startsWith("/fleet") || currentTab === "fleet";
+  const isForKidsActive =
+    pathname.startsWith("/for-kids") || currentTab === "for-kids";
+  const isEventsActive =
+    pathname.startsWith("/events") || currentTab === "events";
+  const isProductsActive =
+    pathname.startsWith("/products") || currentTab === "products";
+  const isVisitorsActive =
+    pathname.startsWith("/visitors") || currentTab === "visitors";
+  const isAdminUsersActive =
+    pathname.startsWith("/admin-users") || currentTab === "admin-users";
+  const isGeneralUsersActive =
+    pathname.startsWith("/general-users") || currentTab === "general-users";
+
+  const isAccessTab =
+    isAdminUsersActive || isGeneralUsersActive || pathname.startsWith("/users") || currentTab === "users";
+
+  const platformConfigOpen = platformConfigManual !== null ? platformConfigManual : true;
+  const accessManagementOpen =
+    accessManagementManual !== null ? accessManagementManual : (isAccessTab || true);
 
   return (
     <aside
@@ -94,12 +114,12 @@ export function ConsoleSidebar({
         )}
       </div>
 
-      {/* ── Nav Items: Platform Config with Inner Nav "Hero Slider & Buttons" and "Why Sri Lanka in 2026" ── */}
+      {/* ── Nav Items: Platform Config with Inner Nav "Hero Slider & Buttons" ── */}
       <div className="flex-1 overflow-y-auto py-3 px-2 space-y-1">
         {/* Parent Nav: Platform Config */}
         <div>
           <button
-            onClick={() => setPlatformConfigOpen(!platformConfigOpen)}
+            onClick={() => setPlatformConfigManual(!platformConfigOpen)}
             className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#202124] hover:bg-[#F1F3F4] rounded-lg transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-2.5 truncate">
@@ -124,11 +144,11 @@ export function ConsoleSidebar({
             <div className={`mt-1 space-y-0.5 ${collapsed ? "" : "pl-3"}`}>
               {/* Item 1: Hero Slider */}
               <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("hero")}
+                <Link
+                  href="/hero"
                   title={collapsed ? "Hero Slider & Buttons" : undefined}
                   className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "hero"
+                    isHeroActive
                       ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
                       : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
                   }`}
@@ -136,7 +156,7 @@ export function ConsoleSidebar({
                   <div className="flex items-center gap-2.5 truncate">
                     <ImageIcon
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "hero"
+                        isHeroActive
                           ? "text-[#1A73E8]"
                           : "text-[#5F6368] group-hover:text-[#202124]"
                       }`}
@@ -145,68 +165,16 @@ export function ConsoleSidebar({
                       <span className="truncate">Hero Slider & Buttons</span>
                     )}
                   </div>
-                </button>
+                </Link>
               </div>
 
-              {/* Item 2: Why Sri Lanka (6 Reasons) */}
+              {/* Item 2: Tour Packages & Categories */}
               <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("why-sri-lanka")}
-                  title={collapsed ? "Why Sri Lanka (6 Reasons)" : undefined}
+                <Link
+                  href="/packages"
+                  title={collapsed ? "Tour Packages & Categories" : undefined}
                   className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "why-sri-lanka"
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Sparkles
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "why-sri-lanka"
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">Why Sri Lanka (2026)</span>
-                    )}
-                  </div>
-                </button>
-              </div>
-
-              {/* Item: Why Ominiyet (Trust & Memories) */}
-              <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("why-ominiyet")}
-                  title={collapsed ? "Why Ominiyet" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "why-ominiyet"
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <HeartHandshake
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "why-ominiyet"
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">Why Ominiyet</span>
-                    )}
-                  </div>
-                </button>
-              </div>
-
-              {/* Item 3: Destinations (2026) */}
-              <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("destinations")}
-                  title={collapsed ? "Destinations (2026)" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "destinations"
+                    isPackagesActive
                       ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
                       : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
                   }`}
@@ -214,209 +182,51 @@ export function ConsoleSidebar({
                   <div className="flex items-center gap-2.5 truncate">
                     <Compass
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "destinations"
+                        isPackagesActive
                           ? "text-[#1A73E8]"
                           : "text-[#5F6368] group-hover:text-[#202124]"
                       }`}
                     />
                     {!collapsed && (
-                      <span className="truncate">Destinations (2026)</span>
+                      <span className="truncate">Tour Packages</span>
                     )}
                   </div>
-                </button>
+                </Link>
               </div>
 
-              {/* Item 4: Unmissable Spots (2026) */}
+              {/* Item 3: Rooms & Suites */}
               <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("unmissable-spots")}
-                  title={collapsed ? "Unmissable Spots (2026)" : undefined}
+                <Link
+                  href="/rooms"
+                  title={collapsed ? "Rooms & Suites" : undefined}
                   className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "unmissable-spots"
+                    isRoomsActive
                       ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
                       : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 truncate">
-                    <Flame
+                    <BedDouble
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "unmissable-spots"
+                        isRoomsActive
                           ? "text-[#1A73E8]"
                           : "text-[#5F6368] group-hover:text-[#202124]"
                       }`}
                     />
                     {!collapsed && (
-                      <span className="truncate">Unmissable Spots (2026)</span>
+                      <span className="truncate">Rooms & Suites</span>
                     )}
                   </div>
-                </button>
+                </Link>
               </div>
 
-              {/* Item 5: Experiences (What Will You Do) */}
+              {/* Item 4: Vehicle Fleet */}
               <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("experiences")}
-                  title={collapsed ? "Experiences (2026)" : undefined}
+                <Link
+                  href="/fleet"
+                  title={collapsed ? "Vehicle Fleet & Chauffeurs" : undefined}
                   className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "experiences"
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Palmtree
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "experiences"
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">Experiences (2026)</span>
-                    )}
-                  </div>
-                </button>
-              </div>
-
-              {/* Item 6: Events & Festivals */}
-              <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("events")}
-                  title={collapsed ? "Events & Festivals 2026" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "events"
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <CalendarDays
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "events"
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">Events & Celebrations</span>
-                    )}
-                  </div>
-                </button>
-              </div>
-
-              {/* Item 7: Tour Packages */}
-              <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("packages")}
-                  title={collapsed ? "Tour Packages (Handcrafted Itineraries)" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "packages"
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Backpack
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "packages"
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">Handcrafted Itineraries</span>
-                    )}
-                  </div>
-                </button>
-              </div>
-
-              {/* Item 8: When To Visit */}
-              <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("when-to-visit")}
-                  title={collapsed ? "When to Visit (Climate Matrix)" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "when-to-visit"
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Sun
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "when-to-visit"
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">When to Visit</span>
-                    )}
-                  </div>
-                </button>
-              </div>
-
-              {/* Item 9: Region Guide & Interactive Map */}
-              <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("region-guides")}
-                  title={collapsed ? "Region Guide & Interactive Map" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "region-guides"
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <MapPin
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "region-guides"
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">Region Guide (Map)</span>
-                    )}
-                  </div>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* ── Parent Nav 2: Vehicle Rental System ── */}
-        <div className="pt-3 border-t border-[#DADCE0] mt-3">
-          <button
-            onClick={() => setVehicleSystemOpen(!vehicleSystemOpen)}
-            className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#202124] hover:bg-[#F1F3F4] rounded-lg transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2.5 truncate">
-              <Car className="w-4 h-4 text-[#FF6500] shrink-0" />
-              {!collapsed && (
-                <span className="truncate tracking-tight font-medium text-[13px]">
-                  Vehicle Rental System
-                </span>
-              )}
-            </div>
-            {!collapsed && (
-              <ChevronDown
-                className={`w-3.5 h-3.5 text-[#5F6368] transition-transform duration-200 ${
-                  vehicleSystemOpen ? "rotate-0" : "-rotate-90"
-                }`}
-              />
-            )}
-          </button>
-
-          {vehicleSystemOpen && (
-            <div className={`mt-1 space-y-0.5 ${collapsed ? "" : "pl-3"}`}>
-              {/* Item 1: Fleet & Vehicles */}
-              <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("vehicles-fleet")}
-                  title={collapsed ? "Fleet & Vehicles" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "vehicles-fleet"
+                    isFleetActive
                       ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
                       : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
                   }`}
@@ -424,77 +234,133 @@ export function ConsoleSidebar({
                   <div className="flex items-center gap-2.5 truncate">
                     <Car
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "vehicles-fleet"
+                        isFleetActive
                           ? "text-[#1A73E8]"
                           : "text-[#5F6368] group-hover:text-[#202124]"
                       }`}
                     />
                     {!collapsed && (
-                      <span className="truncate">Fleet & Vehicles</span>
+                      <span className="truncate">Vehicle Fleet</span>
                     )}
                   </div>
-                </button>
+                </Link>
               </div>
 
-              {/* Item 2: Rental Bookings & Inquiries */}
+              {/* Item 5: Kids & Family */}
               <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("vehicles-bookings")}
-                  title={collapsed ? "Rental Bookings & Inquiries" : undefined}
+                <Link
+                  href="/for-kids"
+                  title={collapsed ? "Kids & Family Experiences" : undefined}
                   className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "vehicles-bookings"
+                    isForKidsActive
                       ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
                       : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 truncate">
-                    <ClipboardList
+                    <Smile
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "vehicles-bookings"
+                        isForKidsActive
                           ? "text-[#1A73E8]"
                           : "text-[#5F6368] group-hover:text-[#202124]"
                       }`}
                     />
                     {!collapsed && (
-                      <span className="truncate">Bookings & Inquiries</span>
+                      <span className="truncate">Kids & Family</span>
                     )}
                   </div>
-                </button>
+                </Link>
               </div>
 
-              {/* Item 3: Airport Transfer Rates */}
+              {/* Item 6: Island Events & Celebrations */}
               <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("vehicles-transfers")}
-                  title={collapsed ? "Airport Transfer Rates" : undefined}
+                <Link
+                  href="/events"
+                  title={collapsed ? "Island Events & Celebrations" : undefined}
                   className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "vehicles-transfers"
+                    isEventsActive
                       ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
                       : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
                   }`}
                 >
                   <div className="flex items-center gap-2.5 truncate">
-                    <Plane
+                    <Calendar
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "vehicles-transfers"
+                        isEventsActive
                           ? "text-[#1A73E8]"
                           : "text-[#5F6368] group-hover:text-[#202124]"
                       }`}
                     />
                     {!collapsed && (
-                      <span className="truncate">Airport Transfers (CMB)</span>
+                      <span className="truncate">Island Events</span>
                     )}
                   </div>
-                </button>
+                </Link>
+              </div>
+
+              {/* Item 7: Ceylon Artisan Products */}
+              <div className="relative group">
+                <Link
+                  href="/products"
+                  title={collapsed ? "Ceylon Artisan Products & Categories" : undefined}
+                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
+                    isProductsActive
+                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
+                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <ShoppingBag
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isProductsActive
+                          ? "text-[#1A73E8]"
+                          : "text-[#5F6368] group-hover:text-[#202124]"
+                      }`}
+                    />
+                    {!collapsed && (
+                      <span className="truncate">Ceylon Products</span>
+                    )}
+                  </div>
+                </Link>
               </div>
             </div>
           )}
         </div>
 
+        {/* ── Parent Nav: Website Traffic & Telemetry ── */}
+        <div className="pt-3 border-t border-[#DADCE0] mt-3">
+          <div className="relative group">
+            <Link
+              href="/visitors"
+              title={collapsed ? "Website Visitors & Live Geolocation" : undefined}
+              className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
+                isVisitorsActive
+                  ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
+                  : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
+              }`}
+            >
+              <div className="flex items-center gap-2.5 truncate">
+                <Globe
+                  className={`w-4 h-4 shrink-0 transition-colors ${
+                    isVisitorsActive
+                      ? "text-[#1A73E8]"
+                      : "text-emerald-600 group-hover:text-emerald-700"
+                  }`}
+                />
+                {!collapsed && (
+                  <span className="truncate font-medium text-[13px]">
+                    Website Visitors & GPS
+                  </span>
+                )}
+              </div>
+            </Link>
+          </div>
+        </div>
+
         {/* Parent Nav: Access & Identity (IAM) */}
         <div className="pt-2 border-t border-[#DADCE0]">
           <button
-            onClick={() => setAccessManagementOpen(!accessManagementOpen)}
+            onClick={() => setAccessManagementManual(!accessManagementOpen)}
             className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-[#202124] hover:bg-[#F1F3F4] rounded-lg transition-colors cursor-pointer"
           >
             <div className="flex items-center gap-2">
@@ -516,13 +382,39 @@ export function ConsoleSidebar({
 
           {accessManagementOpen && (
             <div className={`mt-1 space-y-0.5 ${collapsed ? "" : "pl-3"}`}>
-              {/* Item: User Management */}
+              {/* Item: Admin Users */}
               <div className="relative group">
-                <button
-                  onClick={() => onSelectTab("users")}
-                  title={collapsed ? "User & Host Management" : undefined}
+                <Link
+                  href="/admin-users"
+                  title={collapsed ? "Admin Users & Roles" : undefined}
                   className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    currentTab === "users"
+                    isAdminUsersActive
+                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
+                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <ShieldCheck
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isAdminUsersActive
+                          ? "text-[#1A73E8]"
+                          : "text-[#5F6368] group-hover:text-[#202124]"
+                      }`}
+                    />
+                    {!collapsed && (
+                      <span className="truncate">Admin Users</span>
+                    )}
+                  </div>
+                </Link>
+              </div>
+
+              {/* Item: General Users */}
+              <div className="relative group">
+                <Link
+                  href="/general-users"
+                  title={collapsed ? "General Users (Travelers)" : undefined}
+                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
+                    isGeneralUsersActive
                       ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
                       : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
                   }`}
@@ -530,16 +422,16 @@ export function ConsoleSidebar({
                   <div className="flex items-center gap-2.5 truncate">
                     <Users
                       className={`w-4 h-4 shrink-0 transition-colors ${
-                        currentTab === "users"
+                        isGeneralUsersActive
                           ? "text-[#1A73E8]"
                           : "text-[#5F6368] group-hover:text-[#202124]"
                       }`}
                     />
                     {!collapsed && (
-                      <span className="truncate">User Management</span>
+                      <span className="truncate">General Users</span>
                     )}
                   </div>
-                </button>
+                </Link>
               </div>
             </div>
           )}

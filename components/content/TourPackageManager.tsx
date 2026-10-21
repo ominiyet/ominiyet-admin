@@ -1,11 +1,16 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   packageService,
-  TourPackage,
+  TourPackageItem,
   TourPackageFormData,
 } from "../../service/packageService";
+import {
+  tourCategoryService,
+  TourCategoryItem,
+  TourCategoryFormData,
+} from "../../service/tourCategoryService";
 import {
   Plus,
   Edit2,
@@ -15,730 +20,2022 @@ import {
   ArrowUp,
   ArrowDown,
   RefreshCw,
+  ExternalLink,
   CheckCircle2,
   AlertCircle,
   X,
   Sparkles,
+  MapPin,
+  Calendar,
+  Layers,
   Search,
-  Play,
   Video,
-  DollarSign,
-  Tag,
+  Play,
   Clock,
+  Car,
+  Ticket,
+  ShieldCheck,
+  Info,
   Compass,
+  Package as PackageIcon,
+  Users,
+  FolderTree,
+  Tag,
+  ListOrdered,
+  FileText,
 } from "lucide-react";
 import { ImageUploadInput } from "../common/ImageUploadInput";
+import { MultiImageUploadInput } from "../common/MultiImageUploadInput";
+import ConfirmationModal from "../common/ConfirmationModal";
 
-const CATEGORIES = [
-  "Cultural",
-  "Beach",
-  "Wildlife",
-  "Honeymoon",
-  "Adventure",
-  "Heritage",
-];
-
-function getYouTubeVideoId(url?: string): string | null {
+// Helper to extract YouTube Video ID
+export function getYouTubeVideoId(url?: string): string | null {
   if (!url) return null;
   const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=|shorts\/)([^#&?]*).*/;
   const match = url.match(regExp);
   return match && match[2].length === 11 ? match[2] : null;
 }
 
-export const TourPackageManager: React.FC = () => {
-  const [packages, setPackages] = useState<TourPackage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("All");
-  const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+// Helper to slugify a string
+function slugify(text: string): string {
+  return text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^\w\-]+/g, "")
+    .replace(/\-\-+/g, "-");
+}
 
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [editingPackage, setEditingPackage] = useState<TourPackage | null>(null);
-  const [formData, setFormData] = useState<TourPackageFormData>({
+interface ItineraryStepItem {
+  day: number;
+  title: string;
+  desc: string;
+}
+
+export function TourPackageManager() {
+  // Active Management Tab: "tours" | "categories"
+  const [activeTab, setActiveTab] = useState<"tours" | "categories">("tours");
+
+  // Global Alert State
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // ----------------------------------------------------
+  // CATEGORIES STATE
+  // ----------------------------------------------------
+  const [categories, setCategories] = useState<TourCategoryItem[]>([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
+  const [categorySearchQuery, setCategorySearchQuery] = useState("");
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<TourCategoryItem | null>(null);
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [categoryFormData, setCategoryFormData] = useState<TourCategoryFormData>({
+    name: "",
+    slug: "",
+    description: "",
+    icon: "",
+    displayOrder: 1,
+    isActive: true,
+  });
+  const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<TourCategoryItem | null>(null);
+  const [isDeletingCategory, setIsDeletingCategory] = useState(false);
+
+  // ----------------------------------------------------
+  // TOURS STATE
+  // ----------------------------------------------------
+  const [packages, setPackages] = useState<TourPackageItem[]>([]);
+  const [loadingPackages, setLoadingPackages] = useState(false);
+  const [tourSearchQuery, setTourSearchQuery] = useState("");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
+  const [tourModalOpen, setTourModalOpen] = useState(false);
+  const [editingPackage, setEditingPackage] = useState<TourPackageItem | null>(null);
+  const [isSavingTour, setIsSavingTour] = useState(false);
+  const [previewPackage, setPreviewPackage] = useState<TourPackageItem | null>(null);
+  const [deleteTourTarget, setDeleteTourTarget] = useState<TourPackageItem | null>(null);
+  const [isDeletingTour, setIsDeletingTour] = useState(false);
+
+  // Tour Form State (NOTE: no price or pricePer fields)
+  const [tourFormData, setTourFormData] = useState<TourPackageFormData>({
     slug: "",
     title: "",
-    category: "Cultural",
-    badgeText: "Popular",
-    badgeColor: "bg-emerald-500",
+    category: "",
+    categoryLabel: "",
+    badgeText: "",
+    badgeColor: "amber",
+    days: "Full Day (8 - 10 Hours)",
+    pax: "1 – 8 Travelers (Private)",
+    vehicleType: "Private A/C Luxury Van / Chauffeur SUV",
     imageUrl: "",
     galleryImages: "",
-    meta: "7D / 6N · 2–8 Pax · Private",
-    inclusions: "Hotel, Breakfast, Guide, Transport",
-    description: "",
-    price: "$500",
-    pricePer: "/ person",
     youtubeVideoUrl: "",
-    itineraryDetails: "",
+    route: "",
+    overview: "",
+    inclusions: "",
+    itinerary: "",
+    hotels: "",
+    locationName: "",
+    latitude: 7.957,
+    longitude: 80.7603,
     displayOrder: 1,
     isActive: true,
   });
 
-  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  // Dynamic Inclusions & Itinerary in Tour Form
+  const [inclusionInput, setInclusionInput] = useState("");
+  const [inclusionsList, setInclusionsList] = useState<string[]>([]);
+  const [itinerarySteps, setItinerarySteps] = useState<ItineraryStepItem[]>([]);
+
+  // Auto-dismiss alerts
+  useEffect(() => {
+    if (successMessage) {
+      const timer = setTimeout(() => setSuccessMessage(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [successMessage]);
+
+  useEffect(() => {
+    if (errorMessage) {
+      const timer = setTimeout(() => setErrorMessage(null), 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [errorMessage]);
+
+  // ----------------------------------------------------
+  // DATA FETCHING
+  // ----------------------------------------------------
+  const fetchCategories = async () => {
+    setLoadingCategories(true);
+    try {
+      const data = await tourCategoryService.getAllCategories();
+      setCategories(data || []);
+    } catch (err: any) {
+      console.error("Failed to load categories:", err);
+      setErrorMessage(err.message || "Failed to load tour categories.");
+    } finally {
+      setLoadingCategories(false);
+    }
+  };
 
   const fetchPackages = async () => {
+    setLoadingPackages(true);
     try {
-      setLoading(true);
       const data = await packageService.getAllPackages();
-      setPackages(data);
+      setPackages(data || []);
     } catch (err: any) {
-      showStatus("error", err?.message || "Failed to load tour packages.");
+      console.error("Failed to load tour packages:", err);
+      setErrorMessage(err.message || "Failed to load tour packages.");
     } finally {
-      setLoading(false);
+      setLoadingPackages(false);
     }
   };
 
   useEffect(() => {
+    fetchCategories();
     fetchPackages();
   }, []);
 
-  const showStatus = (type: "success" | "error", text: string) => {
-    setStatusMessage({ type, text });
-    setTimeout(() => setStatusMessage(null), 4000);
+  // ----------------------------------------------------
+  // CATEGORY HANDLERS
+  // ----------------------------------------------------
+  const handleOpenCreateCategory = () => {
+    setEditingCategory(null);
+    setCategoryFormData({
+      name: "",
+      slug: "",
+      description: "",
+      icon: "",
+      displayOrder: categories.length + 1,
+      isActive: true,
+    });
+    setCategoryModalOpen(true);
   };
 
-  const handleOpenCreate = () => {
+  const handleOpenEditCategory = (cat: TourCategoryItem) => {
+    setEditingCategory(cat);
+    setCategoryFormData({
+      name: cat.name,
+      slug: cat.slug,
+      description: cat.description || "",
+      icon: cat.icon || "",
+      displayOrder: cat.displayOrder,
+      isActive: cat.active,
+    });
+    setCategoryModalOpen(true);
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!categoryFormData.name.trim()) {
+      setErrorMessage("Category name is required.");
+      return;
+    }
+
+    const payload: TourCategoryFormData = {
+      ...categoryFormData,
+      name: categoryFormData.name.trim(),
+      slug: categoryFormData.slug?.trim() || slugify(categoryFormData.name),
+    };
+
+    setIsSavingCategory(true);
+    try {
+      if (editingCategory) {
+        await tourCategoryService.updateCategory(editingCategory.id, payload);
+        setSuccessMessage(`Category "${payload.name}" updated successfully!`);
+      } else {
+        await tourCategoryService.createCategory(payload);
+        setSuccessMessage(`Category "${payload.name}" created successfully!`);
+      }
+      setCategoryModalOpen(false);
+      await fetchCategories();
+    } catch (err: any) {
+      console.error("Error saving category:", err);
+      setErrorMessage(err.message || "Failed to save tour category.");
+    } finally {
+      setIsSavingCategory(false);
+    }
+  };
+
+  const handleToggleCategoryActive = async (cat: TourCategoryItem) => {
+    try {
+      const updated = await tourCategoryService.toggleActive(cat.id);
+      setCategories((prev) =>
+        prev.map((c) => (c.id === cat.id ? { ...c, active: updated.active } : c))
+      );
+      setSuccessMessage(
+        `Category "${cat.name}" is now ${updated.active ? "Active" : "Inactive"}.`
+      );
+    } catch (err: any) {
+      setErrorMessage(err.message || "Failed to toggle category status.");
+    }
+  };
+
+  const handleConfirmDeleteCategory = async () => {
+    if (!deleteCategoryTarget) return;
+    setIsDeletingCategory(true);
+    try {
+      await tourCategoryService.deleteCategory(deleteCategoryTarget.id);
+      setSuccessMessage(`Category "${deleteCategoryTarget.name}" deleted successfully.`);
+      setDeleteCategoryTarget(null);
+      await fetchCategories();
+    } catch (err: any) {
+      setErrorMessage(err.message || "Failed to delete category.");
+    } finally {
+      setIsDeletingCategory(false);
+    }
+  };
+
+  const handleMoveCategory = async (index: number, direction: "up" | "down") => {
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= categories.length) return;
+
+    const newCategories = [...categories];
+    const [moved] = newCategories.splice(index, 1);
+    newCategories.splice(targetIndex, 0, moved);
+
+    setCategories(newCategories);
+    try {
+      await tourCategoryService.reorderCategories(newCategories.map((c) => c.id));
+      setSuccessMessage("Category order updated.");
+    } catch (err: any) {
+      setErrorMessage("Failed to reorder categories.");
+      fetchCategories();
+    }
+  };
+
+  // ----------------------------------------------------
+  // TOUR HANDLERS
+  // ----------------------------------------------------
+  const handleOpenCreateTour = () => {
     setEditingPackage(null);
-    setFormData({
+
+    // Pick first available category or default to ""
+    const defaultCat = categories.length > 0 ? categories[0] : null;
+
+    const defaultInclusions = [
+      "Dedicated English-speaking Private Chauffeur Guide",
+      "VIP Air-Conditioned Vehicle with Fuel & Tolls Included",
+      "Complimentary Chilled Bottled Water & Refreshing Towels",
+      "Flexible Stops for Photography, Scenic Views & Refreshments",
+      "All Parking Fees & Driver Accommodation Covered",
+    ];
+
+    const defaultItinerary: ItineraryStepItem[] = [
+      {
+        day: 1,
+        title: "Morning Departure & Scenic Route",
+        desc: "Pick-up from your villa/hotel. Enjoy comfortable chauffeur drive with panoramic stops.",
+      },
+      {
+        day: 2,
+        title: "Guided Highlights & Local Experiences",
+        desc: "Exclusive access, guided exploration with your chauffeur, and leisurely lunch.",
+      },
+    ];
+
+    setInclusionsList(defaultInclusions);
+    setItinerarySteps(defaultItinerary);
+    setTourFormData({
       slug: "",
       title: "",
-      category: "Cultural",
-      badgeText: "Popular",
-      badgeColor: "bg-emerald-500",
+      category: defaultCat ? defaultCat.slug : "",
+      categoryLabel: defaultCat ? defaultCat.name : "",
+      badgeText: "Recommended",
+      badgeColor: "amber",
+      days: "Full Day (8 - 10 Hours)",
+      pax: "1 – 8 Travelers (Private)",
+      vehicleType: "Private A/C Luxury Van / Chauffeur SUV",
       imageUrl: "",
       galleryImages: "",
-      meta: "6D / 5N · 2–8 Pax · Private AC Vehicle",
-      inclusions: "Hotel, Breakfast, Guide, Tickets",
-      description: "",
-      price: "$450",
-      pricePer: "/ person",
       youtubeVideoUrl: "",
-      itineraryDetails: "",
+      route: "",
+      overview: "",
+      inclusions: "",
+      itinerary: "",
+      hotels: "",
+      locationName: "",
+      latitude: 7.957,
+      longitude: 80.7603,
       displayOrder: packages.length + 1,
       isActive: true,
     });
-    setIsDialogOpen(true);
+    setTourModalOpen(true);
   };
 
-  const handleOpenEdit = (pkg: TourPackage) => {
+  const handleOpenEditTour = (pkg: TourPackageItem) => {
     setEditingPackage(pkg);
-    setFormData({
+
+    // Parse inclusions
+    let incs: string[] = [];
+    if (pkg.inclusions) {
+      try {
+        const parsed = JSON.parse(pkg.inclusions);
+        if (Array.isArray(parsed)) incs = parsed;
+        else incs = [pkg.inclusions];
+      } catch {
+        incs = pkg.inclusions.split("\n").filter((s) => s.trim().length > 0);
+      }
+    }
+    setInclusionsList(incs);
+
+    // Parse itinerary
+    let steps: ItineraryStepItem[] = [];
+    if (pkg.itinerary) {
+      try {
+        const parsed = JSON.parse(pkg.itinerary);
+        if (Array.isArray(parsed)) steps = parsed;
+      } catch {
+        steps = [{ day: 1, title: "Day 1 Overview", desc: pkg.itinerary }];
+      }
+    }
+    setItinerarySteps(steps);
+
+    setTourFormData({
       slug: pkg.slug,
       title: pkg.title,
       category: pkg.category,
+      categoryLabel: pkg.categoryLabel || "",
       badgeText: pkg.badgeText || "",
-      badgeColor: pkg.badgeColor || "bg-emerald-500",
+      badgeColor: pkg.badgeColor || "amber",
+      days: pkg.days,
+      pax: pkg.pax || "",
+      vehicleType: pkg.vehicleType || "",
       imageUrl: pkg.imageUrl,
       galleryImages: pkg.galleryImages || "",
-      meta: pkg.meta,
-      inclusions: pkg.inclusions,
-      description: pkg.description || "",
-      price: pkg.price,
-      pricePer: pkg.pricePer,
       youtubeVideoUrl: pkg.youtubeVideoUrl || "",
-      itineraryDetails: pkg.itineraryDetails || "",
+      route: pkg.route || "",
+      overview: pkg.overview || "",
+      inclusions: pkg.inclusions || "",
+      itinerary: pkg.itinerary || "",
+      hotels: pkg.hotels || "",
+      locationName: pkg.locationName || "",
+      latitude: pkg.latitude || 7.957,
+      longitude: pkg.longitude || 80.7603,
       displayOrder: pkg.displayOrder,
       isActive: pkg.active,
     });
-    setIsDialogOpen(true);
+
+    setTourModalOpen(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSaveTour = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title.trim()) {
-      showStatus("error", "Tour title is required.");
+
+    if (!tourFormData.title.trim()) {
+      setErrorMessage("Tour title is required.");
       return;
     }
-    if (!formData.imageUrl.trim()) {
-      showStatus("error", "Please upload a photo for the tour package.");
+    if (!tourFormData.category.trim()) {
+      setErrorMessage("Please select a tour category.");
       return;
     }
-    if (!formData.price.trim()) {
-      showStatus("error", "Price is required (e.g., $680).");
+    if (!tourFormData.days.trim()) {
+      setErrorMessage("Tour duration (e.g., 'Full Day' or '3 Days / 2 Nights') is required.");
+      return;
+    }
+    if (!tourFormData.imageUrl.trim()) {
+      setErrorMessage("Please upload or provide a cover image.");
       return;
     }
 
+    // Determine categoryLabel from categories list
+    const matchedCategory = categories.find(
+      (c) => c.slug.toLowerCase() === tourFormData.category.toLowerCase()
+    );
+    const resolvedCategoryLabel =
+      matchedCategory?.name || tourFormData.categoryLabel || tourFormData.category;
+
+    const payload: TourPackageFormData = {
+      ...tourFormData,
+      title: tourFormData.title.trim(),
+      slug: tourFormData.slug?.trim() || slugify(tourFormData.title),
+      categoryLabel: resolvedCategoryLabel,
+      inclusions: JSON.stringify(inclusionsList),
+      itinerary: JSON.stringify(itinerarySteps),
+    };
+
+    // Explicitly delete/omit any price properties to guarantee no price management
+    delete (payload as any).price;
+    delete (payload as any).pricePer;
+
+    setIsSavingTour(true);
     try {
       if (editingPackage) {
-        await packageService.updatePackage(editingPackage.id, formData);
-        showStatus("success", `Package "${formData.title}" updated successfully.`);
+        await packageService.updatePackage(editingPackage.id, payload);
+        setSuccessMessage(`Tour "${payload.title}" updated successfully!`);
       } else {
-        await packageService.createPackage(formData);
-        showStatus("success", `Package "${formData.title}" created successfully.`);
+        await packageService.createPackage(payload);
+        setSuccessMessage(`Tour "${payload.title}" created successfully!`);
       }
-      setIsDialogOpen(false);
-      fetchPackages();
+      setTourModalOpen(false);
+      await fetchPackages();
     } catch (err: any) {
-      showStatus("error", err?.message || "Failed to save tour package.");
+      console.error("Error saving tour package:", err);
+      setErrorMessage(err.message || "Failed to save tour package.");
+    } finally {
+      setIsSavingTour(false);
     }
   };
 
-  const handleToggleActive = async (id: string, currentActive: boolean) => {
+  const handleToggleTourActive = async (pkg: TourPackageItem) => {
     try {
-      await packageService.toggleActive(id);
+      const updated = await packageService.toggleActive(pkg.id);
       setPackages((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, active: !currentActive } : p))
+        prev.map((p) => (p.id === pkg.id ? { ...p, active: updated.active } : p))
       );
-      showStatus("success", "Package visibility toggled.");
+      setSuccessMessage(
+        `Tour "${pkg.title}" is now ${updated.active ? "Active" : "Inactive"}.`
+      );
     } catch (err: any) {
-      showStatus("error", "Failed to toggle status.");
+      setErrorMessage(err.message || "Failed to toggle tour status.");
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleConfirmDeleteTour = async () => {
+    if (!deleteTourTarget) return;
+    setIsDeletingTour(true);
     try {
-      await packageService.deletePackage(id);
-      setPackages((prev) => prev.filter((p) => p.id !== id));
-      setDeleteConfirmId(null);
-      showStatus("success", "Package deleted.");
+      await packageService.deletePackage(deleteTourTarget.id);
+      setSuccessMessage(`Tour "${deleteTourTarget.title}" deleted successfully.`);
+      setDeleteTourTarget(null);
+      await fetchPackages();
     } catch (err: any) {
-      showStatus("error", "Failed to delete package.");
+      setErrorMessage(err.message || "Failed to delete tour package.");
+    } finally {
+      setIsDeletingTour(false);
     }
   };
 
-  const handleMoveOrder = async (index: number, direction: "up" | "down") => {
-    if (
-      (direction === "up" && index === 0) ||
-      (direction === "down" && index === packages.length - 1)
-    ) {
-      return;
-    }
-    const newIndex = direction === "up" ? index - 1 : index + 1;
-    const reordered = [...packages];
-    const [moved] = reordered.splice(index, 1);
-    reordered.splice(newIndex, 0, moved);
+  const handleMoveTour = async (index: number, direction: "up" | "down") => {
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= packages.length) return;
 
-    setPackages(reordered);
+    const newPackages = [...packages];
+    const [moved] = newPackages.splice(index, 1);
+    newPackages.splice(targetIndex, 0, moved);
+
+    setPackages(newPackages);
     try {
-      await packageService.reorderPackages(reordered.map((p) => p.id));
-      showStatus("success", "Order updated.");
-    } catch {
-      showStatus("error", "Failed to reorder packages.");
+      await packageService.reorderPackages(newPackages.map((p) => p.id));
+      setSuccessMessage("Tour order updated.");
+    } catch (err: any) {
+      setErrorMessage("Failed to reorder tours.");
       fetchPackages();
     }
   };
 
-  const filtered = packages.filter((p) => {
-    const q = searchQuery.toLowerCase();
-    const matchesQuery =
-      !searchQuery ||
-      p.title.toLowerCase().includes(q) ||
-      (p.description && p.description.toLowerCase().includes(q)) ||
-      p.category.toLowerCase().includes(q);
-    const matchesCat =
-      selectedCategory === "All" ||
-      p.category.toLowerCase() === selectedCategory.toLowerCase();
-    return matchesQuery && matchesCat;
-  });
+  // ----------------------------------------------------
+  // INCLUSIONS & ITINERARY HELPERS (Inside Tour Form)
+  // ----------------------------------------------------
+  const handleAddInclusion = () => {
+    if (!inclusionInput.trim()) return;
+    setInclusionsList((prev) => [...prev, inclusionInput.trim()]);
+    setInclusionInput("");
+  };
 
-  const previewVideoId = getYouTubeVideoId(formData.youtubeVideoUrl);
+  const handleRemoveInclusion = (idx: number) => {
+    setInclusionsList((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleAddItineraryStep = () => {
+    const nextDay = itinerarySteps.length + 1;
+    setItinerarySteps((prev) => [
+      ...prev,
+      {
+        day: nextDay,
+        title: `Day ${nextDay} Itinerary`,
+        desc: "",
+      },
+    ]);
+  };
+
+  const handleUpdateItineraryStep = (
+    index: number,
+    field: "title" | "desc",
+    value: string
+  ) => {
+    setItinerarySteps((prev) => {
+      const copy = [...prev];
+      copy[index] = { ...copy[index], [field]: value };
+      return copy;
+    });
+  };
+
+  const handleRemoveItineraryStep = (index: number) => {
+    setItinerarySteps((prev) => {
+      const filtered = prev.filter((_, i) => i !== index);
+      // Re-index days sequentially
+      return filtered.map((item, idx) => ({ ...item, day: idx + 1 }));
+    });
+  };
+
+  // ----------------------------------------------------
+  // FILTERED LISTS
+  // ----------------------------------------------------
+  const filteredCategories = useMemo(() => {
+    if (!categorySearchQuery.trim()) return categories;
+    const q = categorySearchQuery.toLowerCase();
+    return categories.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.slug.toLowerCase().includes(q) ||
+        c.description?.toLowerCase().includes(q)
+    );
+  }, [categories, categorySearchQuery]);
+
+  const filteredPackages = useMemo(() => {
+    return packages.filter((pkg) => {
+      const matchesSearch =
+        tourSearchQuery.trim() === "" ||
+        pkg.title.toLowerCase().includes(tourSearchQuery.toLowerCase()) ||
+        pkg.route?.toLowerCase().includes(tourSearchQuery.toLowerCase()) ||
+        pkg.locationName?.toLowerCase().includes(tourSearchQuery.toLowerCase()) ||
+        pkg.categoryLabel?.toLowerCase().includes(tourSearchQuery.toLowerCase());
+
+      const matchesCat =
+        selectedCategoryFilter === "all" ||
+        pkg.category.toLowerCase() === selectedCategoryFilter.toLowerCase();
+
+      return matchesSearch && matchesCat;
+    });
+  }, [packages, tourSearchQuery, selectedCategoryFilter]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {statusMessage && (
-        <div
-          className={`p-4 rounded-xl flex items-center justify-between text-sm shadow-md transition-all ${
-            statusMessage.type === "success"
-              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-              : "bg-red-50 text-red-800 border border-red-200"
-          }`}
-        >
+    <div className="space-y-6 pb-20 font-sans">
+      {/* ── Global Alert Banner ── */}
+      {successMessage && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg flex items-center justify-between text-xs font-medium animate-fadeIn shadow-xs">
           <div className="flex items-center gap-2">
-            {statusMessage.type === "success" ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            ) : (
-              <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
-            )}
-            <span className="font-medium">{statusMessage.text}</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{successMessage}</span>
           </div>
-          <button onClick={() => setStatusMessage(null)} className="text-gray-400 hover:text-gray-600">
+          <button
+            onClick={() => setSuccessMessage(null)}
+            className="text-emerald-500 hover:text-emerald-700 cursor-pointer"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-gray-100 shadow-xs">
-        <div>
+      {errorMessage && (
+        <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg flex items-center justify-between text-xs font-medium animate-fadeIn shadow-xs">
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1A7A6E]/10 text-[#1A7A6E] uppercase tracking-wider">
-              Tour Packages
-            </span>
-            <span className="text-xs text-gray-500">• {packages.length} Itineraries</span>
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{errorMessage}</span>
           </div>
-          <h1 className="text-2xl font-extrabold text-[#1A1A2E] mt-1 tracking-tight">
-            Handcrafted Itineraries
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-1">
-            Manage customizable Sri Lanka multi-day tour packages, high-res photos, YouTube itinerary tours, inclusions & pricing.
+          <button
+            onClick={() => setErrorMessage(null)}
+            className="text-rose-500 hover:text-rose-700 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* ── Top Header & Tab Navigation ── */}
+      <div className="bg-white rounded-xl border border-[#DADCE0] p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <div className="w-8 h-8 rounded-lg bg-[#E8F0FE] flex items-center justify-center text-[#1A73E8]">
+              <Compass className="w-4 h-4" />
+            </div>
+            <h1 className="text-xl font-bold text-[#202124] tracking-tight">
+              Tour Packages & Categories
+            </h1>
+          </div>
+          <p className="text-xs text-[#5F6368]">
+            Declare tour categories (Day Excursions, Wildlife Safaris, etc.) and create tailored guided tours.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        {/* Tab Switcher */}
+        <div className="flex items-center bg-[#F1F3F4] p-1 rounded-lg border border-[#DADCE0] self-start md:self-auto">
           <button
-            onClick={fetchPackages}
-            disabled={loading}
-            className="px-3.5 py-2 rounded-xl border border-gray-200 hover:bg-gray-50 text-gray-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </button>
-          <button
-            onClick={handleOpenCreate}
-            className="px-4 py-2 rounded-xl bg-[#1A73E8] hover:bg-[#1557b0] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Package</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Category Pills & Search */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-white p-4 rounded-xl border border-gray-100 shadow-xs">
-        {/* Category Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-          <button
-            onClick={() => setSelectedCategory("All")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 ${
-              selectedCategory === "All"
-                ? "bg-[#1A7A6E] text-white"
-                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            type="button"
+            onClick={() => setActiveTab("tours")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "tours"
+                ? "bg-white text-[#1A73E8] shadow-xs"
+                : "text-[#5F6368] hover:text-[#202124]"
             }`}
           >
-            All
-          </button>
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCategory(cat)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors shrink-0 ${
-                selectedCategory.toLowerCase() === cat.toLowerCase()
-                  ? "bg-[#1A7A6E] text-white"
-                  : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            <PackageIcon className="w-3.5 h-3.5" />
+            <span>Tours & Packages</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                activeTab === "tours"
+                  ? "bg-[#E8F0FE] text-[#1A73E8]"
+                  : "bg-[#E8EAED] text-[#5F6368]"
               }`}
             >
-              {cat}
-            </button>
-          ))}
-        </div>
+              {packages.length}
+            </span>
+          </button>
 
-        {/* Search */}
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search tours by name, highlights, pricing..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
-          />
+          <button
+            type="button"
+            onClick={() => setActiveTab("categories")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === "categories"
+                ? "bg-white text-[#1A73E8] shadow-xs"
+                : "text-[#5F6368] hover:text-[#202124]"
+            }`}
+          >
+            <FolderTree className="w-3.5 h-3.5" />
+            <span>Tour Categories</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                activeTab === "categories"
+                  ? "bg-[#E8F0FE] text-[#1A73E8]"
+                  : "bg-[#E8EAED] text-[#5F6368]"
+              }`}
+            >
+              {categories.length}
+            </span>
+          </button>
         </div>
       </div>
 
-      {/* Packages Grid / List */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="py-20 text-center">
-            <RefreshCw className="w-6 h-6 text-[#1A73E8] animate-spin mx-auto mb-2" />
-            <p className="text-xs text-gray-500">Loading tour packages...</p>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="py-16 text-center">
-            <Sparkles className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-gray-700">No packages found</p>
-            <p className="text-xs text-gray-400 mt-1">
-              Click &apos;Add Package&apos; to create your first handcrafted itinerary.
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-gray-100">
-            {filtered.map((pkg, idx) => (
-              <div
-                key={pkg.id}
-                className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-gray-50/60 transition-colors"
+      {/* ====================================================================== */}
+      {/* TAB 1: TOUR CATEGORIES                                                  */}
+      {/* ====================================================================== */}
+      {activeTab === "categories" && (
+        <div className="space-y-4">
+          {/* Controls Bar */}
+          <div className="bg-white rounded-xl border border-[#DADCE0] p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-[#5F6368] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search categories..."
+                value={categorySearchQuery}
+                onChange={(e) => setCategorySearchQuery(e.target.value)}
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#F8F9FA] border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] focus:bg-white text-[#202124]"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+              <button
+                type="button"
+                onClick={fetchCategories}
+                disabled={loadingCategories}
+                className="p-2 border border-[#DADCE0] text-[#5F6368] hover:text-[#202124] hover:bg-[#F8F9FA] rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                title="Refresh categories"
               >
-                {/* Left: Reorder & Info */}
-                <div className="flex items-start gap-4 flex-1">
-                  <div className="flex flex-col gap-1 pt-1">
-                    <button
-                      onClick={() => handleMoveOrder(idx, "up")}
-                      disabled={idx === 0}
-                      className="p-1 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Move Up"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleMoveOrder(idx, "down")}
-                      disabled={idx === filtered.length - 1}
-                      className="p-1 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30 disabled:cursor-not-allowed"
-                      title="Move Down"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${loadingCategories ? "animate-spin text-[#1A73E8]" : ""}`}
+                />
+              </button>
 
-                  {/* Thumbnail with Badge & Video indicator */}
-                  <div className="relative w-24 h-20 rounded-xl overflow-hidden bg-gray-100 border border-gray-200 shrink-0">
-                    <img
-                      src={pkg.imageUrl}
-                      alt={pkg.title}
-                      className="w-full h-full object-cover"
-                    />
-                    {pkg.badgeText && (
-                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#FF6500] text-white">
-                        {pkg.badgeText}
-                      </span>
-                    )}
-                    {pkg.youtubeVideoUrl && (
-                      <div className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center shadow-xs">
-                        <Play className="w-2.5 h-2.5 fill-white ml-0.5" />
-                      </div>
-                    )}
-                  </div>
+              <button
+                type="button"
+                onClick={handleOpenCreateCategory}
+                className="flex items-center gap-1.5 px-3 py-2 bg-[#1A73E8] hover:bg-[#1557B0] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Declare Category</span>
+              </button>
+            </div>
+          </div>
 
-                  {/* Text Details */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                        {pkg.category}
-                      </span>
-                      <h3 className="text-sm font-bold text-[#1A1A2E] truncate">
-                        {pkg.title}
-                      </h3>
-                    </div>
+          {/* Categories Table */}
+          <div className="bg-white rounded-xl border border-[#DADCE0] overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#F8F9FA] border-b border-[#DADCE0] text-[11px] font-semibold text-[#5F6368] uppercase tracking-wider">
+                    <th className="py-3 px-3 w-16 text-center">Order</th>
+                    <th className="py-3 px-4">Category Name</th>
+                    <th className="py-3 px-4">Slug Identifier</th>
+                    <th className="py-3 px-4">Description</th>
+                    <th className="py-3 px-3 w-28 text-center">Status</th>
+                    <th className="py-3 px-4 w-36 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DADCE0] text-xs text-[#202124]">
+                  {loadingCategories && categories.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-[#5F6368]">
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#1A73E8]" />
+                        Loading tour categories...
+                      </td>
+                    </tr>
+                  ) : filteredCategories.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-[#5F6368]">
+                        <FolderTree className="w-8 h-8 mx-auto mb-2 text-[#9AA0A6]" />
+                        <p className="font-medium text-sm text-[#3C4043]">
+                          No categories declared yet.
+                        </p>
+                        <p className="text-xs text-[#70757A] mt-1">
+                          Declare your first category (e.g. "Day Excursions", "Wildlife Safaris").
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleOpenCreateCategory}
+                          className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1A73E8] text-white rounded-lg text-xs font-medium cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Category</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredCategories.map((cat, index) => (
+                      <tr
+                        key={cat.id}
+                        className="hover:bg-[#F8F9FA] transition-colors group"
+                      >
+                        {/* Order Reordering */}
+                        <td className="py-3 px-3 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(index, "up")}
+                              disabled={index === 0}
+                              className={`p-1 rounded text-[#5F6368] hover:bg-[#E8EAED] transition-colors ${
+                                index === 0 ? "opacity-30 cursor-not-allowed" : "cursor-pointer"
+                              }`}
+                              title="Move up"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="font-semibold text-xs text-[#5F6368] w-4">
+                              {cat.displayOrder || index + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveCategory(index, "down")}
+                              disabled={index === categories.length - 1}
+                              className={`p-1 rounded text-[#5F6368] hover:bg-[#E8EAED] transition-colors ${
+                                index === categories.length - 1
+                                  ? "opacity-30 cursor-not-allowed"
+                                  : "cursor-pointer"
+                              }`}
+                              title="Move down"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
 
-                    <p className="text-xs text-gray-500 line-clamp-1 mt-1">
-                      {pkg.description || "No description provided"}
-                    </p>
+                        {/* Name */}
+                        <td className="py-3 px-4 font-semibold text-[#202124]">
+                          <div className="flex items-center gap-2">
+                            <Tag className="w-3.5 h-3.5 text-[#1A73E8] shrink-0" />
+                            <span>{cat.name}</span>
+                          </div>
+                        </td>
 
-                    <div className="flex flex-wrap items-center gap-3 mt-2 text-[11px] text-gray-400">
-                      <span className="flex items-center gap-1 text-gray-600 font-medium">
-                        <Clock className="w-3 h-3 text-gray-400" />
-                        {pkg.meta}
-                      </span>
-                      <span className="flex items-center gap-1 text-emerald-700 font-medium">
-                        <Tag className="w-3 h-3 text-emerald-600" />
-                        {pkg.inclusions}
-                      </span>
-                      {pkg.youtubeVideoUrl && (
-                        <span className="flex items-center gap-1 text-red-600 font-medium">
-                          <Video className="w-3 h-3" />
-                          Video Tour
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                        {/* Slug */}
+                        <td className="py-3 px-4">
+                          <code className="text-[11px] font-mono px-2 py-0.5 bg-[#F1F3F4] text-[#3C4043] rounded border border-[#DADCE0]">
+                            {cat.slug}
+                          </code>
+                        </td>
 
-                {/* Middle: Price */}
-                <div className="text-right shrink-0">
-                  <span className="text-[11px] text-gray-400 block">From</span>
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-base font-extrabold text-[#1A7A6E]">
-                      {pkg.price}
-                    </span>
-                    <span className="text-[11px] text-gray-500">
-                      {pkg.pricePer || "/ person"}
-                    </span>
-                  </div>
-                </div>
+                        {/* Description */}
+                        <td className="py-3 px-4 text-[#5F6368] max-w-md truncate">
+                          {cat.description || (
+                            <span className="italic text-[#9AA0A6]">No description</span>
+                          )}
+                        </td>
 
-                {/* Right: Actions */}
-                <div className="flex items-center gap-2 self-end md:self-center shrink-0">
+                        {/* Status Toggle */}
+                        <td className="py-3 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleCategoryActive(cat)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                              cat.active
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                                : "bg-neutral-100 text-neutral-600 border border-neutral-200 hover:bg-neutral-200"
+                            }`}
+                            title="Click to toggle active status"
+                          >
+                            {cat.active ? (
+                              <>
+                                <Eye className="w-3 h-3 text-emerald-600" />
+                                <span>Active</span>
+                              </>
+                            ) : (
+                              <>
+                                <EyeOff className="w-3 h-3 text-neutral-500" />
+                                <span>Hidden</span>
+                              </>
+                            )}
+                          </button>
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditCategory(cat)}
+                              className="p-1.5 text-[#5F6368] hover:text-[#1A73E8] hover:bg-[#E8F0FE] rounded-md transition-colors cursor-pointer"
+                              title="Edit Category"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteCategoryTarget(cat)}
+                              className="p-1.5 text-[#5F6368] hover:text-[#D93025] hover:bg-[#FCE8E6] rounded-md transition-colors cursor-pointer"
+                              title="Delete Category"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================== */}
+      {/* TAB 2: TOURS & PACKAGES (NO PRICE MANAGEMENT)                           */}
+      {/* ====================================================================== */}
+      {activeTab === "tours" && (
+        <div className="space-y-4">
+          {/* Controls Bar & Category Filter Pills */}
+          <div className="bg-white rounded-xl border border-[#DADCE0] p-4 shadow-xs space-y-3">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="relative w-full sm:w-80">
+                <Search className="w-4 h-4 text-[#5F6368] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search tours, routes, destinations..."
+                  value={tourSearchQuery}
+                  onChange={(e) => setTourSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-[#F8F9FA] border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] focus:bg-white text-[#202124]"
+                />
+              </div>
+
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                <button
+                  type="button"
+                  onClick={fetchPackages}
+                  disabled={loadingPackages}
+                  className="p-2 border border-[#DADCE0] text-[#5F6368] hover:text-[#202124] hover:bg-[#F8F9FA] rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                  title="Refresh tours"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${loadingPackages ? "animate-spin text-[#1A73E8]" : ""}`}
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenCreateTour}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-[#1A73E8] hover:bg-[#1557B0] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Tour</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Category Filter Pills (Dynamically loaded from Tour Categories) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pt-1 border-t border-[#F1F3F4]">
+              <span className="text-[11px] font-semibold text-[#5F6368] shrink-0 mr-1 flex items-center gap-1">
+                <Layers className="w-3 h-3 text-[#1A73E8]" />
+                Category:
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryFilter("all")}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                  selectedCategoryFilter === "all"
+                    ? "bg-[#1A73E8] text-white font-semibold"
+                    : "bg-[#F1F3F4] text-[#3C4043] hover:bg-[#E8EAED]"
+                }`}
+              >
+                All Tours ({packages.length})
+              </button>
+
+              {categories.map((cat) => {
+                const count = packages.filter(
+                  (p) => p.category.toLowerCase() === cat.slug.toLowerCase()
+                ).length;
+                return (
                   <button
-                    onClick={() => handleToggleActive(pkg.id, pkg.active)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors ${
-                      pkg.active
-                        ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                        : "bg-gray-100 text-gray-500 hover:bg-gray-200"
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategoryFilter(cat.slug)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1 ${
+                      selectedCategoryFilter === cat.slug
+                        ? "bg-[#1A73E8] text-white font-semibold"
+                        : "bg-[#F1F3F4] text-[#3C4043] hover:bg-[#E8EAED]"
                     }`}
                   >
-                    {pkg.active ? (
-                      <>
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Active</span>
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5" />
-                        <span>Hidden</span>
-                      </>
-                    )}
+                    <span>{cat.name}</span>
+                    <span className="text-[10px] opacity-75">({count})</span>
                   </button>
+                );
+              })}
+            </div>
+          </div>
 
-                  <button
-                    onClick={() => handleOpenEdit(pkg)}
-                    className="p-2 rounded-lg text-gray-500 hover:text-[#1A73E8] hover:bg-blue-50 transition-colors"
-                    title="Edit Tour Package"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-
-                  {deleteConfirmId === pkg.id ? (
-                    <div className="flex items-center gap-1 bg-red-50 p-1 rounded-lg">
-                      <button
-                        onClick={() => handleDelete(pkg.id)}
-                        className="px-2 py-1 bg-red-600 text-white rounded text-[11px] font-bold"
-                      >
-                        Confirm
-                      </button>
-                      <button
-                        onClick={() => setDeleteConfirmId(null)}
-                        className="p-1 text-gray-400 hover:text-gray-600"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
+          {/* Tours Table */}
+          <div className="bg-white rounded-xl border border-[#DADCE0] overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#F8F9FA] border-b border-[#DADCE0] text-[11px] font-semibold text-[#5F6368] uppercase tracking-wider">
+                    <th className="py-3 px-3 w-16 text-center">Order</th>
+                    <th className="py-3 px-4">Tour / Package</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Duration & Pax</th>
+                    <th className="py-3 px-4">Vehicle Type</th>
+                    <th className="py-3 px-3 w-28 text-center">Status</th>
+                    <th className="py-3 px-4 w-36 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DADCE0] text-xs text-[#202124]">
+                  {loadingPackages && packages.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-[#5F6368]">
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#1A73E8]" />
+                        Loading tour packages...
+                      </td>
+                    </tr>
+                  ) : filteredPackages.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-[#5F6368]">
+                        <Compass className="w-8 h-8 mx-auto mb-2 text-[#9AA0A6]" />
+                        <p className="font-medium text-sm text-[#3C4043]">
+                          No tour packages found.
+                        </p>
+                        <p className="text-xs text-[#70757A] mt-1">
+                          Create your first tour package under your declared categories.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleOpenCreateTour}
+                          className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1A73E8] text-white rounded-lg text-xs font-medium cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Create Tour</span>
+                        </button>
+                      </td>
+                    </tr>
                   ) : (
-                    <button
-                      onClick={() => setDeleteConfirmId(pkg.id)}
-                      className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                      title="Delete Package"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    filteredPackages.map((pkg, index) => {
+                      const ytId = getYouTubeVideoId(pkg.youtubeVideoUrl);
+                      return (
+                        <tr
+                          key={pkg.id}
+                          className="hover:bg-[#F8F9FA] transition-colors group"
+                        >
+                          {/* Order */}
+                          <td className="py-3 px-3 text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleMoveTour(index, "up")}
+                                disabled={index === 0}
+                                className={`p-1 rounded text-[#5F6368] hover:bg-[#E8EAED] transition-colors ${
+                                  index === 0 ? "opacity-30 cursor-not-allowed" : "cursor-pointer"
+                                }`}
+                                title="Move up"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="font-semibold text-xs text-[#5F6368] w-4">
+                                {pkg.displayOrder || index + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleMoveTour(index, "down")}
+                                disabled={index === packages.length - 1}
+                                className={`p-1 rounded text-[#5F6368] hover:bg-[#E8EAED] transition-colors ${
+                                  index === packages.length - 1
+                                    ? "opacity-30 cursor-not-allowed"
+                                    : "cursor-pointer"
+                                }`}
+                                title="Move down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+
+                          {/* Tour Title & Thumbnail */}
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-14 h-11 rounded-lg bg-[#E8EAED] overflow-hidden shrink-0 border border-[#DADCE0] relative group/img">
+                                {pkg.imageUrl ? (
+                                  <img
+                                    src={pkg.imageUrl}
+                                    alt={pkg.title}
+                                    className="w-full h-full object-cover group-hover/img:scale-105 transition-transform duration-300"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center text-[#9AA0A6]">
+                                    <Compass className="w-5 h-5" />
+                                  </div>
+                                )}
+                                {ytId && (
+                                  <div className="absolute bottom-1 right-1 w-3.5 h-3.5 rounded bg-red-600 flex items-center justify-center text-white shadow-xs">
+                                    <Play className="w-2 h-2 fill-white" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-semibold text-[#202124] text-xs truncate max-w-xs block">
+                                    {pkg.title}
+                                  </span>
+                                  {pkg.badgeText && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.2 bg-amber-50 text-amber-700 border border-amber-200 rounded">
+                                      {pkg.badgeText}
+                                    </span>
+                                  )}
+                                </div>
+                                {pkg.route && (
+                                  <p className="text-[11px] text-[#5F6368] truncate max-w-xs mt-0.5">
+                                    {pkg.route}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+
+                          {/* Category Badge */}
+                          <td className="py-3 px-4">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#E8F0FE] text-[#1A73E8] border border-[#C2E7FF] rounded-full text-[11px] font-medium">
+                              <Tag className="w-2.5 h-2.5" />
+                              {pkg.categoryLabel || pkg.category}
+                            </span>
+                          </td>
+
+                          {/* Duration & Pax */}
+                          <td className="py-3 px-4">
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5 text-xs text-[#202124] font-medium">
+                                <Clock className="w-3.5 h-3.5 text-[#5F6368] shrink-0" />
+                                <span>{pkg.days}</span>
+                              </div>
+                              {pkg.pax && (
+                                <div className="flex items-center gap-1.5 text-[11px] text-[#5F6368]">
+                                  <Users className="w-3 h-3 shrink-0" />
+                                  <span>{pkg.pax}</span>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+
+                          {/* Vehicle Type */}
+                          <td className="py-3 px-4 text-[#3C4043]">
+                            {pkg.vehicleType ? (
+                              <div className="flex items-center gap-1.5">
+                                <Car className="w-3.5 h-3.5 text-[#1A73E8] shrink-0" />
+                                <span className="truncate max-w-[160px]">
+                                  {pkg.vehicleType}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-[#9AA0A6] italic">—</span>
+                            )}
+                          </td>
+
+                          {/* Status */}
+                          <td className="py-3 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTourActive(pkg)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors cursor-pointer ${
+                                pkg.active
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+                                  : "bg-neutral-100 text-neutral-600 border border-neutral-200 hover:bg-neutral-200"
+                              }`}
+                              title="Click to toggle active status"
+                            >
+                              {pkg.active ? (
+                                <>
+                                  <Eye className="w-3 h-3 text-emerald-600" />
+                                  <span>Active</span>
+                                </>
+                              ) : (
+                                <>
+                                  <EyeOff className="w-3 h-3 text-neutral-500" />
+                                  <span>Hidden</span>
+                                </>
+                              )}
+                            </button>
+                          </td>
+
+                          {/* Actions */}
+                          <td className="py-3 px-4 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewPackage(pkg)}
+                                className="p-1.5 text-[#5F6368] hover:text-[#1A73E8] hover:bg-[#E8F0FE] rounded-md transition-colors cursor-pointer"
+                                title="Preview Tour"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditTour(pkg)}
+                                className="p-1.5 text-[#5F6368] hover:text-[#1A73E8] hover:bg-[#E8F0FE] rounded-md transition-colors cursor-pointer"
+                                title="Edit Tour"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTourTarget(pkg)}
+                                className="p-1.5 text-[#5F6368] hover:text-[#D93025] hover:bg-[#FCE8E6] rounded-md transition-colors cursor-pointer"
+                                title="Delete Tour"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================== */}
+      {/* MODAL 1: CREATE / EDIT CATEGORY (100% RESPONSIVE)                     */}
+      {/* ====================================================================== */}
+      {categoryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border border-[#DADCE0]">
+            {/* Modal Header */}
+            <div className="px-5 py-4 border-b border-[#DADCE0] flex items-center justify-between shrink-0 bg-[#F8F9FA]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-[#E8F0FE] flex items-center justify-center text-[#1A73E8]">
+                  <FolderTree className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-[#202124]">
+                    {editingCategory ? "Edit Tour Category" : "Declare New Tour Category"}
+                  </h2>
+                  <p className="text-[11px] text-[#5F6368]">
+                    Categories group tours (e.g. Day Excursions, Wildlife Safaris).
+                  </p>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Dialog */}
-      {isDialogOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-3xl w-full p-6 shadow-2xl my-8">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-              <h2 className="text-lg font-bold text-[#1A1A2E]">
-                {editingPackage ? "Edit Tour Itinerary" : "Create New Tour Itinerary"}
-              </h2>
               <button
-                onClick={() => setIsDialogOpen(false)}
-                className="text-gray-400 hover:text-gray-600 p-1"
+                type="button"
+                onClick={() => setCategoryModalOpen(false)}
+                className="p-1 text-[#5F6368] hover:text-[#202124] hover:bg-[#E8EAED] rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 pt-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Itinerary Title *
+            {/* Modal Body - Scrollable */}
+            <form onSubmit={handleSaveCategory} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+                {/* Category Name */}
+                <div>
+                  <label className="block font-semibold text-[#202124] mb-1">
+                    Category Name <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
-                    value={formData.title}
-                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    placeholder="e.g. Cultural Triangle & Hill Country Explorer"
-                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
+                    placeholder="e.g. Wildlife Safaris, Day Excursions, Cultural Heritage"
+                    value={categoryFormData.name}
+                    onChange={(e) => {
+                      const newName = e.target.value;
+                      setCategoryFormData((prev) => ({
+                        ...prev,
+                        name: newName,
+                        // auto-slug if not explicitly editing a custom slug
+                        slug: !editingCategory ? slugify(newName) : prev.slug,
+                      }));
+                    }}
+                    className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Category *
-                  </label>
-                  <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8] bg-white"
-                  >
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Slug */}
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Badge Tag (Optional)
+                  <label className="block font-semibold text-[#202124] mb-1">
+                    Slug / URL Identifier
                   </label>
                   <input
                     type="text"
-                    value={formData.badgeText || ""}
-                    onChange={(e) => setFormData({ ...formData, badgeText: e.target.value })}
-                    placeholder="e.g. Bestseller, Popular, Honeymoon, Wildlife"
-                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
+                    placeholder="e.g. wildlife-safaris, day-excursions"
+                    value={categoryFormData.slug}
+                    onChange={(e) =>
+                      setCategoryFormData((prev) => ({ ...prev, slug: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] font-mono text-xs text-[#202124]"
+                  />
+                  <p className="text-[10px] text-[#5F6368] mt-1">
+                    Used as the unique internal identifier and URL parameter.
+                  </p>
+                </div>
+
+                {/* Description */}
+                <div>
+                  <label className="block font-semibold text-[#202124] mb-1">
+                    Description (Optional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Short description highlighting this category for travelers..."
+                    value={categoryFormData.description}
+                    onChange={(e) =>
+                      setCategoryFormData((prev) => ({ ...prev, description: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                {/* Display Order & Active */}
+                <div className="grid grid-cols-2 gap-4 pt-2 border-t border-[#F1F3F4]">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Price *
+                    <label className="block font-semibold text-[#202124] mb-1">
+                      Display Order
                     </label>
                     <input
-                      type="text"
-                      required
-                      value={formData.price}
-                      onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                      placeholder="e.g. $680"
-                      className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
+                      type="number"
+                      min={1}
+                      value={categoryFormData.displayOrder}
+                      onChange={(e) =>
+                        setCategoryFormData((prev) => ({
+                          ...prev,
+                          displayOrder: parseInt(e.target.value) || 1,
+                        }))
+                      }
+                      className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Price Per
+
+                  <div className="flex flex-col justify-end">
+                    <label className="flex items-center gap-2 cursor-pointer py-2">
+                      <input
+                        type="checkbox"
+                        checked={categoryFormData.isActive}
+                        onChange={(e) =>
+                          setCategoryFormData((prev) => ({
+                            ...prev,
+                            isActive: e.target.checked,
+                          }))
+                        }
+                        className="w-4 h-4 text-[#1A73E8] rounded border-gray-300 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <span className="font-semibold text-xs text-[#202124]">
+                        Active (Visible in App)
+                      </span>
                     </label>
-                    <input
-                      type="text"
-                      value={formData.pricePer}
-                      onChange={(e) => setFormData({ ...formData, pricePer: e.target.value })}
-                      placeholder="/ person or / couple"
-                      className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
-                    />
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Duration & Group Meta *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.meta}
-                    onChange={(e) => setFormData({ ...formData, meta: e.target.value })}
-                    placeholder="e.g. 7D / 6N · 2–12 Pax · Private"
-                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Inclusions Highlights *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.inclusions}
-                    onChange={(e) => setFormData({ ...formData, inclusions: e.target.value })}
-                    placeholder="e.g. Hotel, Breakfast, Guide, Entrances"
-                    className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Highlights & Short Overview *
-                </label>
-                <textarea
-                  rows={2}
-                  required
-                  value={formData.description || ""}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="e.g. Sigiriya Rock, Dambulla Cave Temple, Kandy Temple of the Tooth, scenic train to Ella — the quintessential Sri Lanka journey."
-                  className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8]"
-                />
-              </div>
-
-              {/* Cover Image Upload (Cloudflare R2 without mentioning R2) */}
-              <div className="bg-gray-50/70 p-3.5 rounded-xl border border-gray-200/80">
-                <label className="block text-xs font-semibold text-gray-800 mb-2">
-                  Package Cover Photo *
-                </label>
-                <ImageUploadInput
-                  value={formData.imageUrl}
-                  onChange={(url) => setFormData({ ...formData, imageUrl: url })}
-                  placeholder="Upload tour photo or enter image URL"
-                />
-              </div>
-
-              {/* YouTube Video URL */}
-              <div className="bg-red-50/50 p-3.5 rounded-xl border border-red-100">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-gray-800 flex items-center gap-1.5">
-                    <Video className="w-3.5 h-3.5 text-red-600" />
-                    YouTube Tour Video / Itinerary Walkthrough (Optional)
-                  </label>
-                  <span className="text-[10px] text-gray-500">YouTube Embed</span>
-                </div>
-                <input
-                  type="url"
-                  value={formData.youtubeVideoUrl || ""}
-                  onChange={(e) => setFormData({ ...formData, youtubeVideoUrl: e.target.value })}
-                  placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..."
-                  className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-red-500 bg-white"
-                />
-
-                {previewVideoId && (
-                  <div className="mt-2.5 rounded-lg overflow-hidden border border-gray-200 aspect-video max-h-48 w-full bg-black">
-                    <iframe
-                      src={`https://www.youtube-nocookie.com/embed/${previewVideoId}`}
-                      title="YouTube Preview"
-                      className="w-full h-full"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Foreign Tourist Itinerary Breakdown */}
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Day-by-Day Itinerary & Foreign Tourist Information
-                </label>
-                <textarea
-                  rows={5}
-                  value={formData.itineraryDetails || ""}
-                  onChange={(e) => setFormData({ ...formData, itineraryDetails: e.target.value })}
-                  placeholder="Day 1: Airport Welcome (Bandaranaike Intl) & Transfer to Negombo / Sigiriya
-Day 2: Morning Sigiriya Rock Fortress ascent, evening Minneriya elephant safari
-Day 3: Dambulla Cave Temples & Spice Garden on route to Kandy
-Day 4: Temple of the Tooth & Scenic Blue Train journey to Ella
-Day 5: Little Adam's Peak, Nine Arches Bridge & Yala National Park Leopard Safari
-Day 6: Galle Dutch Fort & Weligama coastline
-Day 7: Colombo city sights & Airport drop-off
-
-Inclusions:
-- Private air-conditioned luxury vehicle with English-speaking chauffeur guide
-- Daily breakfast & curated 4-star boutique hotel stays
-- All site entrance tickets & National park jeep safari fees"
-                  className="w-full px-3 py-2 text-xs border border-gray-200 rounded-lg focus:outline-none focus:border-[#1A73E8] font-mono text-[11px]"
-                />
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.isActive}
-                    onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
-                    className="rounded text-[#1A73E8] focus:ring-0"
-                  />
-                  <span className="text-xs font-medium text-gray-700">Display this itinerary on homepage</span>
-                </label>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsDialogOpen(false)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-xl bg-[#1A73E8] hover:bg-[#1557b0] text-white text-xs font-semibold shadow-sm transition-all"
-                  >
-                    {editingPackage ? "Save Changes" : "Create Package"}
-                  </button>
-                </div>
+              {/* Sticky Modal Footer */}
+              <div className="px-5 py-3 border-t border-[#DADCE0] bg-[#F8F9FA] flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCategoryModalOpen(false)}
+                  className="px-4 py-2 border border-[#DADCE0] text-[#3C4043] hover:bg-[#E8EAED] rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingCategory}
+                  className="px-4 py-2 bg-[#1A73E8] hover:bg-[#1557B0] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  {isSavingCategory && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{editingCategory ? "Save Changes" : "Create Category"}</span>
+                </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* ====================================================================== */}
+      {/* MODAL 2: CREATE / EDIT TOUR (100% RESPONSIVE, NO PRICE INPUTS)         */}
+      {/* ====================================================================== */}
+      {tourModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white rounded-2xl w-full max-w-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border border-[#DADCE0]">
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-[#DADCE0] flex items-center justify-between shrink-0 bg-[#F8F9FA]">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-[#E8F0FE] flex items-center justify-center text-[#1A73E8]">
+                  <Compass className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-[#202124]">
+                    {editingPackage ? "Edit Tour Package" : "Create New Tour Package"}
+                  </h2>
+                  <p className="text-[11px] text-[#5F6368]">
+                    Configure tour details, category, itinerary, vehicle type, and R2 media.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTourModalOpen(false)}
+                className="p-1 text-[#5F6368] hover:text-[#202124] hover:bg-[#E8EAED] rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body - Scrollable Form */}
+            <form onSubmit={handleSaveTour} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-6 overflow-y-auto space-y-6 text-xs flex-1">
+                {/* 1. Category Selection & Title */}
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 pb-1 border-b border-[#F1F3F4]">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F0FE] text-[#1A73E8] flex items-center justify-center font-bold text-[10px]">
+                      1
+                    </span>
+                    <h3 className="font-bold text-xs text-[#202124] uppercase tracking-wider">
+                      Tour Category & Title
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Category Selection Dropdown */}
+                    <div className="md:col-span-1">
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Select Category <span className="text-red-500">*</span>
+                      </label>
+                      <select
+                        required
+                        value={tourFormData.category}
+                        onChange={(e) => {
+                          const selectedSlug = e.target.value;
+                          const matched = categories.find((c) => c.slug === selectedSlug);
+                          setTourFormData((prev) => ({
+                            ...prev,
+                            category: selectedSlug,
+                            categoryLabel: matched ? matched.name : selectedSlug,
+                          }));
+                        }}
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] bg-white text-[#202124] font-medium"
+                      >
+                        <option value="">-- Choose Category --</option>
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.slug}>
+                            {cat.name} {!cat.active ? "(Hidden)" : ""}
+                          </option>
+                        ))}
+                      </select>
+                      {categories.length === 0 && (
+                        <p className="text-[10px] text-amber-600 mt-1">
+                          No categories yet. Click "Tour Categories" tab to declare categories.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Title */}
+                    <div className="md:col-span-2">
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Tour Package Title <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Wild Sri Lanka Leopard & Elephant Safari"
+                        value={tourFormData.title}
+                        onChange={(e) => {
+                          const newTitle = e.target.value;
+                          setTourFormData((prev) => ({
+                            ...prev,
+                            title: newTitle,
+                            slug: !editingPackage ? slugify(newTitle) : prev.slug,
+                          }));
+                        }}
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Slug & Badge */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="md:col-span-2">
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Slug (URL identifier)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. wild-sri-lanka-safari"
+                        value={tourFormData.slug}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({ ...prev, slug: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] font-mono text-xs text-[#202124]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Highlight Badge
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Most Popular, Best Seller"
+                        value={tourFormData.badgeText}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({ ...prev, badgeText: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Duration, Vehicle & Capacity */}
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 pb-1 border-b border-[#F1F3F4]">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F0FE] text-[#1A73E8] flex items-center justify-center font-bold text-[10px]">
+                      2
+                    </span>
+                    <h3 className="font-bold text-xs text-[#202124] uppercase tracking-wider">
+                      Tour Duration, Vehicle & Capacity
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Duration / Days */}
+                    <div>
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Duration / Days <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Full Day, 3 Days / 2 Nights"
+                        value={tourFormData.days}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({ ...prev, days: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                      />
+                    </div>
+
+                    {/* Pax / Capacity */}
+                    <div>
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Passenger Capacity
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 1 – 6 Travelers (Private)"
+                        value={tourFormData.pax}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({ ...prev, pax: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                      />
+                    </div>
+
+                    {/* Vehicle Type */}
+                    <div>
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Dedicated Vehicle
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Luxury 4x4 Safari Jeep / VIP Van"
+                        value={tourFormData.vehicleType}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({ ...prev, vehicleType: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Route & Destination */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Tour Route Circuit
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Airport → Sigiriya → Dambulla → Kandy → Colombo"
+                        value={tourFormData.route}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({ ...prev, route: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-[#202124] mb-1">
+                        Primary Region / Location
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Yala National Park & Southern Wildlife Coast"
+                        value={tourFormData.locationName}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({ ...prev, locationName: e.target.value }))
+                        }
+                        className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Media & Cloudflare R2 Uploads */}
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 pb-1 border-b border-[#F1F3F4]">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F0FE] text-[#1A73E8] flex items-center justify-center font-bold text-[10px]">
+                      3
+                    </span>
+                    <h3 className="font-bold text-xs text-[#202124] uppercase tracking-wider">
+                      Media (Cloudflare R2 & 4K YouTube)
+                    </h3>
+                  </div>
+
+                  {/* Cover Image */}
+                  <ImageUploadInput
+                    label="Cover Image (R2 Upload)"
+                    required
+                    folder="tours/cover"
+                    value={tourFormData.imageUrl}
+                    onChange={(url) => setTourFormData((prev) => ({ ...prev, imageUrl: url }))}
+                    helperText="High-res banner photo for cards and headers."
+                  />
+
+                  {/* Multi-Photo Gallery */}
+                  <MultiImageUploadInput
+                    label="Tour Photo Gallery (Multi-Upload R2)"
+                    folder="tours/gallery"
+                    value={tourFormData.galleryImages || ""}
+                    onChange={(urls) =>
+                      setTourFormData((prev) => ({ ...prev, galleryImages: urls }))
+                    }
+                    helperText="Upload multiple tour destination photos. Stored directly on Cloudflare R2."
+                  />
+
+                  {/* YouTube 4K Video URL */}
+                  <div>
+                    <label className="block font-semibold text-[#202124] mb-1">
+                      YouTube 4K Video URL (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. https://www.youtube.com/watch?v=..."
+                      value={tourFormData.youtubeVideoUrl}
+                      onChange={(e) =>
+                        setTourFormData((prev) => ({ ...prev, youtubeVideoUrl: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                    />
+                    {getYouTubeVideoId(tourFormData.youtubeVideoUrl) && (
+                      <div className="mt-2 rounded-lg overflow-hidden border border-[#DADCE0] aspect-video max-w-sm">
+                        <iframe
+                          className="w-full h-full"
+                          src={`https://www.youtube.com/embed/${getYouTubeVideoId(
+                            tourFormData.youtubeVideoUrl
+                          )}`}
+                          title="Tour Preview"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 4. Overview & Description */}
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 pb-1 border-b border-[#F1F3F4]">
+                    <span className="w-5 h-5 rounded-full bg-[#E8F0FE] text-[#1A73E8] flex items-center justify-center font-bold text-[10px]">
+                      4
+                    </span>
+                    <h3 className="font-bold text-xs text-[#202124] uppercase tracking-wider">
+                      Tour Overview
+                    </h3>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#202124] mb-1">
+                      Experience Description
+                    </label>
+                    <textarea
+                      rows={4}
+                      placeholder="Immersive description detailing what makes this private excursion special..."
+                      value={tourFormData.overview}
+                      onChange={(e) =>
+                        setTourFormData((prev) => ({ ...prev, overview: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                    />
+                  </div>
+                </div>
+
+                {/* 5. Inclusions List Builder */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between pb-1 border-b border-[#F1F3F4]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-[#E8F0FE] text-[#1A73E8] flex items-center justify-center font-bold text-[10px]">
+                        5
+                      </span>
+                      <h3 className="font-bold text-xs text-[#202124] uppercase tracking-wider">
+                        Included Services & Perks ({inclusionsList.length})
+                      </h3>
+                    </div>
+                  </div>
+
+                  {/* Add Input */}
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="e.g. VIP Airport Fast-Track Reception..."
+                      value={inclusionInput}
+                      onChange={(e) => setInclusionInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddInclusion();
+                        }
+                      }}
+                      className="flex-1 px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddInclusion}
+                      className="px-3 py-2 bg-[#F1F3F4] hover:bg-[#E8EAED] text-[#202124] rounded-lg font-semibold cursor-pointer shrink-0"
+                    >
+                      Add Item
+                    </button>
+                  </div>
+
+                  {/* List */}
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                    {inclusionsList.map((inc, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between px-3 py-1.5 bg-[#F8F9FA] rounded-md border border-[#DADCE0] text-[11px]"
+                      >
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>{inc}</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveInclusion(idx)}
+                          className="text-[#9AA0A6] hover:text-[#D93025] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 6. Itinerary Day-by-Day Builder */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between pb-1 border-b border-[#F1F3F4]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-[#E8F0FE] text-[#1A73E8] flex items-center justify-center font-bold text-[10px]">
+                        6
+                      </span>
+                      <h3 className="font-bold text-xs text-[#202124] uppercase tracking-wider">
+                        Day-by-Day Itinerary ({itinerarySteps.length} Days)
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleAddItineraryStep}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1A73E8] hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Day</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {itinerarySteps.map((step, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 bg-[#F8F9FA] rounded-lg border border-[#DADCE0] space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold px-2 py-0.5 bg-[#1A73E8] text-white rounded">
+                            Day {step.day}
+                          </span>
+                          <input
+                            type="text"
+                            placeholder="Day highlight title (e.g. Sigiriya Rock & Dambulla Cave)"
+                            value={step.title}
+                            onChange={(e) =>
+                              handleUpdateItineraryStep(idx, "title", e.target.value)
+                            }
+                            className="flex-1 px-2.5 py-1 text-xs border border-[#DADCE0] rounded bg-white text-[#202124] font-medium"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItineraryStep(idx)}
+                            className="text-[#9AA0A6] hover:text-[#D93025] p-1 cursor-pointer"
+                            title="Remove Day"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="Activities, scenic stops, lunch and evening relaxation..."
+                          value={step.desc}
+                          onChange={(e) =>
+                            handleUpdateItineraryStep(idx, "desc", e.target.value)
+                          }
+                          className="w-full px-2.5 py-1.5 text-xs border border-[#DADCE0] rounded bg-white text-[#202124]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 7. Display Order & Active */}
+                <div className="grid grid-cols-2 gap-4 pt-3 border-t border-[#F1F3F4]">
+                  <div>
+                    <label className="block font-semibold text-[#202124] mb-1">
+                      Display Order
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={tourFormData.displayOrder}
+                      onChange={(e) =>
+                        setTourFormData((prev) => ({
+                          ...prev,
+                          displayOrder: parseInt(e.target.value) || 1,
+                        }))
+                      }
+                      className="w-full px-3 py-2 border border-[#DADCE0] rounded-lg focus:outline-none focus:border-[#1A73E8] text-[#202124]"
+                    />
+                  </div>
+
+                  <div className="flex flex-col justify-end">
+                    <label className="flex items-center gap-2 cursor-pointer py-2">
+                      <input
+                        type="checkbox"
+                        checked={tourFormData.isActive}
+                        onChange={(e) =>
+                          setTourFormData((prev) => ({
+                            ...prev,
+                            isActive: e.target.checked,
+                          }))
+                        }
+                        className="w-4 h-4 text-[#1A73E8] rounded border-gray-300 focus:ring-blue-500 cursor-pointer"
+                      />
+                      <span className="font-semibold text-xs text-[#202124]">
+                        Active (Visible in App)
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* Sticky Modal Footer */}
+              <div className="px-6 py-3 border-t border-[#DADCE0] bg-[#F8F9FA] flex items-center justify-end gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTourModalOpen(false)}
+                  className="px-4 py-2 border border-[#DADCE0] text-[#3C4043] hover:bg-[#E8EAED] rounded-lg text-xs font-medium transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingTour}
+                  className="px-5 py-2 bg-[#1A73E8] hover:bg-[#1557B0] text-white rounded-lg text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  {isSavingTour && <RefreshCw className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{editingPackage ? "Save Tour" : "Create Tour"}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================== */}
+      {/* MODAL 3: PREVIEW TOUR                                                  */}
+      {/* ====================================================================== */}
+      {previewPackage && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
+          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border border-[#DADCE0]">
+            <div className="px-5 py-4 border-b border-[#DADCE0] flex items-center justify-between shrink-0 bg-[#F8F9FA]">
+              <div className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-[#1A73E8]" />
+                <h3 className="font-bold text-sm text-[#202124]">Tour Preview</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewPackage(null)}
+                className="p-1 text-[#5F6368] hover:text-[#202124] rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {/* Cover Banner */}
+              <div className="h-52 w-full rounded-xl overflow-hidden bg-gray-100 relative">
+                {previewPackage.imageUrl && (
+                  <img
+                    src={previewPackage.imageUrl}
+                    alt={previewPackage.title}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+                <div className="absolute top-3 left-3 flex gap-2">
+                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#1A73E8] text-white">
+                    {previewPackage.categoryLabel || previewPackage.category}
+                  </span>
+                  {previewPackage.badgeText && (
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-white">
+                      {previewPackage.badgeText}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Title & Metadata */}
+              <div>
+                <h2 className="text-lg font-bold text-[#202124]">
+                  {previewPackage.title}
+                </h2>
+                {previewPackage.route && (
+                  <p className="text-xs text-[#5F6368] mt-1 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#1A73E8]" />
+                    {previewPackage.route}
+                  </p>
+                )}
+              </div>
+
+              {/* Specs Pills */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="p-2.5 bg-[#F8F9FA] rounded-lg border border-[#DADCE0] text-center">
+                  <Clock className="w-4 h-4 text-[#1A73E8] mx-auto mb-1" />
+                  <span className="text-[10px] text-[#5F6368] block">Duration</span>
+                  <span className="font-bold text-xs text-[#202124]">
+                    {previewPackage.days}
+                  </span>
+                </div>
+                <div className="p-2.5 bg-[#F8F9FA] rounded-lg border border-[#DADCE0] text-center">
+                  <Users className="w-4 h-4 text-[#1A73E8] mx-auto mb-1" />
+                  <span className="text-[10px] text-[#5F6368] block">Capacity</span>
+                  <span className="font-bold text-xs text-[#202124]">
+                    {previewPackage.pax || "Private Group"}
+                  </span>
+                </div>
+                <div className="p-2.5 bg-[#F8F9FA] rounded-lg border border-[#DADCE0] text-center">
+                  <Car className="w-4 h-4 text-[#1A73E8] mx-auto mb-1" />
+                  <span className="text-[10px] text-[#5F6368] block">Vehicle</span>
+                  <span className="font-bold text-xs text-[#202124] truncate block">
+                    {previewPackage.vehicleType || "VIP Chauffeur"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Overview */}
+              {previewPackage.overview && (
+                <div>
+                  <h4 className="font-bold text-xs text-[#202124] mb-1">Overview</h4>
+                  <p className="text-[#3C4043] leading-relaxed whitespace-pre-line">
+                    {previewPackage.overview}
+                  </p>
+                </div>
+              )}
+
+              {/* Video */}
+              {getYouTubeVideoId(previewPackage.youtubeVideoUrl) && (
+                <div>
+                  <h4 className="font-bold text-xs text-[#202124] mb-1">4K Tour Video</h4>
+                  <div className="aspect-video rounded-xl overflow-hidden border border-[#DADCE0]">
+                    <iframe
+                      className="w-full h-full"
+                      src={`https://www.youtube.com/embed/${getYouTubeVideoId(
+                        previewPackage.youtubeVideoUrl
+                      )}`}
+                      title="Tour Video"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3 border-t border-[#DADCE0] bg-[#F8F9FA] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPreviewPackage(null)}
+                className="px-4 py-2 bg-[#1A73E8] text-white rounded-lg text-xs font-medium cursor-pointer"
+              >
+                Close Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================== */}
+      {/* DELETE CATEGORY CONFIRMATION MODAL                                    */}
+      {/* ====================================================================== */}
+      <ConfirmationModal
+        isOpen={!!deleteCategoryTarget}
+        onClose={() => setDeleteCategoryTarget(null)}
+        onConfirm={handleConfirmDeleteCategory}
+        title="Delete Tour Category"
+        message={
+          <div>
+            <p>
+              Are you sure you want to delete the category{" "}
+              <strong>"{deleteCategoryTarget?.name}"</strong>?
+            </p>
+            <p className="text-xs text-rose-600 mt-2 font-medium">
+              Tours assigned to this category will keep their current records, but this category
+              will no longer be selectable in filters.
+            </p>
+          </div>
+        }
+        confirmText="Delete Category"
+        variant="danger"
+        isLoading={isDeletingCategory}
+      />
+
+      {/* ====================================================================== */}
+      {/* DELETE TOUR CONFIRMATION MODAL                                        */}
+      {/* ====================================================================== */}
+      <ConfirmationModal
+        isOpen={!!deleteTourTarget}
+        onClose={() => setDeleteTourTarget(null)}
+        onConfirm={handleConfirmDeleteTour}
+        title="Delete Tour Package"
+        message={`Are you sure you want to delete "${deleteTourTarget?.title}"? This action cannot be undone.`}
+        confirmText="Delete Tour"
+        variant="danger"
+        isLoading={isDeletingTour}
+      />
     </div>
   );
-};
+}
+
+// Backward-compatible export
+export const PackageManager = TourPackageManager;

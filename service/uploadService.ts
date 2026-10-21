@@ -34,4 +34,22 @@ export const uploadService = {
     const res = await http.post<UploadImagesResponse>("/api/v1/admin/uploads/images", formData);
     return res.data.urls;
   },
+
+  /**
+   * Upload a video file to Cloudflare R2 storage.
+   * Returns the secure public URL of the uploaded video.
+   */
+  async uploadVideo(file: File, folder: string = "hero-videos"): Promise<string> {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("folder", folder);
+
+    try {
+      const res = await http.post<UploadImageResponse>("/api/v1/admin/uploads/video", formData);
+      return res.data.url;
+    } catch {
+      const res = await http.post<UploadImageResponse>("/api/v1/admin/uploads/image", formData);
+      return res.data.url;
+    }
+  },
 };

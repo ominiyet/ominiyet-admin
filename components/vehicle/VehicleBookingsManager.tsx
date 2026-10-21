@@ -27,6 +27,7 @@ import {
   DollarSign,
   Filter,
 } from "lucide-react";
+import ConfirmationModal from "../common/ConfirmationModal";
 
 export const VehicleBookingsManager: React.FC = () => {
   const [bookings, setBookings] = useState<VehicleBooking[]>([]);
@@ -44,6 +45,8 @@ export const VehicleBookingsManager: React.FC = () => {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [newStatus, setNewStatus] = useState<string>("PENDING");
   const [adminNotes, setAdminNotes] = useState<string>("");
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; ref: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const fetchBookings = async () => {
     try {
@@ -106,19 +109,21 @@ export const VehicleBookingsManager: React.FC = () => {
     }
   };
 
-  const handleDelete = async (id: string, ref: string) => {
-    if (!confirm(`Are you sure you want to permanently delete booking inquiry ${ref}?`)) {
-      return;
-    }
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      await vehicleService.deleteBooking(id);
-      showStatus("success", `Booking inquiry ${ref} deleted.`);
-      if (selectedBooking?.id === id) {
+      setIsDeleting(true);
+      await vehicleService.deleteBooking(deleteTarget.id);
+      showStatus("success", `Booking inquiry ${deleteTarget.ref} deleted.`);
+      if (selectedBooking?.id === deleteTarget.id) {
         setSelectedBooking(null);
       }
+      setDeleteTarget(null);
       fetchBookings();
     } catch (err: any) {
       showStatus("error", err?.message || "Failed to delete booking.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -378,7 +383,7 @@ export const VehicleBookingsManager: React.FC = () => {
                           Manage
                         </button>
                         <button
-                          onClick={() => handleDelete(b.id, b.bookingRef)}
+                          onClick={() => setDeleteTarget({ id: b.id, ref: b.bookingRef })}
                           className="p-1 rounded hover:bg-[#FCE8E6] text-[#C5221F] cursor-pointer"
                           title="Delete Booking"
                         >
@@ -572,6 +577,21 @@ export const VehicleBookingsManager: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmationModal
+        isOpen={!!deleteTarget}
+        onClose={() => {
+          if (!isDeleting) setDeleteTarget(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        title="Delete Booking Inquiry?"
+        message={`Are you sure you want to permanently delete booking inquiry "${deleteTarget?.ref}"? This record and all its inquiry history will be removed.`}
+        confirmText="Yes, Delete Booking"
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={isDeleting}
+      />
     </div>
   );
 };

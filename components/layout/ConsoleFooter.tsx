@@ -7,7 +7,7 @@ export function ConsoleFooter() {
   const { user } = useHost();
   const hostPhone = user?.contactNumber
     ? `+${user.dialCode || "94"} ${user.contactNumber}`
-    : "+94 0714911257";
+    : "+94 70 645 9413";
 
   return (
     <footer className="h-7 bg-[#F8F9FA] border-t border-[#DADCE0] text-[11px] text-[#5F6368] flex items-center justify-between px-4 select-none shrink-0 z-30 font-sans">

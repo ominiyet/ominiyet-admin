@@ -3,6 +3,7 @@ import { http, ApiResponse } from "./apiClient";
 export interface HeroSlide {
   id: string;
   imageUrl: string;
+  mobileImageUrl?: string;
   location: string;
   label: string;
   subTitle?: string;
@@ -17,6 +18,14 @@ export interface HeroSlide {
   secondaryButtonLink: string;
   showSecondaryButton: boolean;
 
+  whatsappText?: string;
+  whatsappLink?: string;
+  showWhatsapp?: boolean;
+
+  telegramText?: string;
+  telegramLink?: string;
+  showTelegram?: boolean;
+
   destinationName?: string;
   destinationImage?: string;
 
@@ -26,6 +35,7 @@ export interface HeroSlide {
 
 export interface HeroSlideFormData {
   imageUrl: string;
+  mobileImageUrl?: string;
   location: string;
   label: string;
   subTitle?: string;
@@ -40,8 +50,40 @@ export interface HeroSlideFormData {
   secondaryButtonLink?: string;
   showSecondaryButton?: boolean;
 
+  whatsappText?: string;
+  whatsappLink?: string;
+  showWhatsapp?: boolean;
+
+  telegramText?: string;
+  telegramLink?: string;
+  showTelegram?: boolean;
+
   destinationName?: string;
   destinationImage?: string;
+}
+
+export interface HeroSetting {
+  id?: string;
+  heroMode: "SLIDER" | "VIDEO";
+  videoDesktopUrl?: string;
+  videoMobileUrl?: string;
+  videoLocation?: string;
+  videoTitle?: string;
+  videoSubTitle?: string;
+  videoPrimaryButtonText?: string;
+  videoPrimaryButtonLink?: string;
+  videoShowPrimaryButton?: boolean;
+  videoSecondaryButtonText?: string;
+  videoSecondaryButtonLink?: string;
+  videoShowSecondaryButton?: boolean;
+  videoWhatsappText?: string;
+  videoWhatsappLink?: string;
+  videoShowWhatsapp?: boolean;
+  videoTelegramText?: string;
+  videoTelegramLink?: string;
+  videoShowTelegram?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export const heroSlideService = {
@@ -101,5 +143,31 @@ export const heroSlideService = {
    */
   async reorderSlides(orderedIds: string[]): Promise<void> {
     await http.post("/api/v1/admin/hero-slides/reorder", orderedIds);
+  },
+
+  /**
+   * Get Hero presentation mode (SLIDER vs VIDEO) and video settings (Admin)
+   */
+  async getHeroSetting(): Promise<HeroSetting> {
+    const res = await http.get<HeroSetting>("/api/v1/admin/hero-settings");
+    return res.data;
+  },
+
+  /**
+   * Update Hero presentation mode and video settings (Admin)
+   */
+  async updateHeroSetting(data: Partial<HeroSetting>): Promise<HeroSetting> {
+    const res = await http.put<HeroSetting>("/api/v1/admin/hero-settings", data);
+    return res.data;
+  },
+
+  /**
+   * Get Hero presentation mode and video settings (Public)
+   */
+  async getPublicHeroSetting(): Promise<HeroSetting> {
+    const res = await http.get<HeroSetting>("/api/v1/public/hero-settings", {
+      skipAuth: true,
+    });
+    return res.data;
   },
 };
