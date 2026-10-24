@@ -7,6 +7,10 @@ import {
   UnmissableSpotFormData,
 } from "../../service/unmissableSpotService";
 import {
+  destinationService,
+  Destination,
+} from "../../service/destinationService";
+import {
   Plus,
   Edit2,
   Trash2,
@@ -49,6 +53,7 @@ const DESTINATION_PRESETS = [
 
 export const UnmissableSpotManager: React.FC = () => {
   const [spots, setSpots] = useState<UnmissableSpot[]>([]);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -87,8 +92,18 @@ export const UnmissableSpotManager: React.FC = () => {
     }
   };
 
+  const fetchDestinations = async () => {
+    try {
+      const data = await destinationService.getAllDestinations();
+      setDestinations(data);
+    } catch {
+      // silently fallback
+    }
+  };
+
   useEffect(() => {
     fetchSpots();
+    fetchDestinations();
   }, []);
 
   const showStatus = (type: "success" | "error", text: string) => {
@@ -107,7 +122,7 @@ export const UnmissableSpotManager: React.FC = () => {
       imageUrl: "",
       badgeText: "",
       badgeColor: "amber",
-      link: `/destinations`,
+      link: "",
       destinationSlug: "",
       youtubeVideoUrl: "",
       displayOrder: spots.length + 1,
@@ -150,12 +165,20 @@ export const UnmissableSpotManager: React.FC = () => {
       return;
     }
 
+    const finalData: UnmissableSpotFormData = {
+      ...formData,
+      destinationSlug: formData.destinationSlug?.trim() || "",
+      link: formData.destinationSlug?.trim()
+        ? `/destinations/${formData.destinationSlug.trim()}`
+        : "",
+    };
+
     try {
       if (editingSpot) {
-        await unmissableSpotService.updateSpot(editingSpot.id, formData);
+        await unmissableSpotService.updateSpot(editingSpot.id, finalData);
         showStatus("success", `Spot "${formData.title}" updated successfully.`);
       } else {
-        await unmissableSpotService.createSpot(formData);
+        await unmissableSpotService.createSpot(finalData);
         showStatus("success", `Spot "${formData.title}" created successfully.`);
       }
       setIsDialogOpen(false);
@@ -212,10 +235,18 @@ export const UnmissableSpotManager: React.FC = () => {
   };
 
   const handlePresetSelect = (preset: typeof DESTINATION_PRESETS[0]) => {
+    const matched = destinations.find(
+      (d) =>
+        d.slug?.toLowerCase() === preset.slug.toLowerCase() ||
+        d.name?.toLowerCase().includes(preset.slug.toLowerCase()) ||
+        preset.label.toLowerCase().includes(d.name?.toLowerCase())
+    );
+    const destId = matched ? matched.id : preset.slug;
+
     setFormData((prev) => ({
       ...prev,
-      destinationSlug: preset.slug,
-      link: `/destinations/${preset.slug}`,
+      destinationSlug: destId,
+      link: `/destinations/${destId}`,
       tag: prev.tag || preset.tag,
       title: prev.title || preset.label,
     }));
@@ -409,7 +440,9 @@ export const UnmissableSpotManager: React.FC = () => {
                   <div className="flex items-center justify-between text-[11px] text-gray-500">
                     <div className="flex items-center gap-1 truncate max-w-[170px]">
                       <LinkIcon className="w-3 h-3 text-gray-400 shrink-0" />
-                      <span className="truncate">{spot.link || `/destinations/${spot.destinationSlug || ""}`}</span>
+                      <span className="truncate">
+                        {spot.destinationSlug ? `ID: ${spot.destinationSlug}` : (spot.link || `/destinations/${spot.id}`)}
+                      </span>
                     </div>
 
                     <span
@@ -523,7 +556,8 @@ export const UnmissableSpotManager: React.FC = () => {
                       type="button"
                       onClick={() => handlePresetSelect(p)}
                       className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
-                        formData.destinationSlug === p.slug
+                        formData.destinationSlug === p.slug ||
+                        destinations.find((d) => d.id === formData.destinationSlug)?.slug === p.slug
                           ? "bg-[#1A7A6E] text-white border-[#1A7A6E]"
                           : "bg-gray-50 hover:bg-gray-100 text-gray-700 border-gray-200"
                       }`}
@@ -652,43 +686,71 @@ export const UnmissableSpotManager: React.FC = () => {
                 </div>
               </div>
 
-              {/* Links & Destination Slugs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Linked Destination Slug
-                  </label>
+              {/* Destination ID (Linked Destination) */}
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">
+                  Destination ID (Linked Destination)
+                </label>
+                {destinations.length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={
+                        destinations.some((d) => d.id === formData.destinationSlug)
+                          ? formData.destinationSlug
+                          : ""
+                      }
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        setFormData({
+                          ...formData,
+                          destinationSlug: id,
+                          link: id ? `/destinations/${id}` : "",
+                        });
+                      }}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 focus:outline-none focus:border-[#FF6500] bg-white cursor-pointer"
+                    >
+                      <option value="">-- Select from existing destinations --</option>
+                      {destinations.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} (ID: {d.id})
+                        </option>
+                      ))}
+                    </select>
+
+                    <input
+                      type="text"
+                      placeholder="Or enter Destination ID directly"
+                      value={formData.destinationSlug || ""}
+                      onChange={(e) => {
+                        const id = e.target.value.trim();
+                        setFormData({
+                          ...formData,
+                          destinationSlug: id,
+                          link: id ? `/destinations/${id}` : "",
+                        });
+                      }}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 focus:outline-none focus:border-[#FF6500]"
+                    />
+                  </div>
+                ) : (
                   <input
                     type="text"
-                    placeholder="e.g. ella, sigiriya, yala"
+                    placeholder="Enter Destination ID (e.g. 1, 2, or UUID)"
                     value={formData.destinationSlug || ""}
                     onChange={(e) => {
-                      const slug = e.target.value.toLowerCase().trim();
+                      const id = e.target.value.trim();
                       setFormData({
                         ...formData,
-                        destinationSlug: slug,
-                        link: slug ? `/destinations/${slug}` : formData.link,
+                        destinationSlug: id,
+                        link: id ? `/destinations/${id}` : "",
                       });
                     }}
                     className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 focus:outline-none focus:border-[#FF6500]"
                   />
-                  <p className="text-[10px] text-gray-400 mt-1">
-                    Navigates tourists to the full destination guide page
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    Target URL / Path
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. /destinations/ella"
-                    value={formData.link || ""}
-                    onChange={(e) => setFormData({ ...formData, link: e.target.value })}
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-gray-200 focus:outline-none focus:border-[#FF6500]"
-                  />
-                </div>
+                )}
+                <p className="text-[10px] text-gray-400 mt-1">
+                  Navigates tourists to the destination by ID: <span className="font-mono text-gray-600">/destinations/{formData.destinationSlug || "[id]"}</span>
+                </p>
               </div>
 
               {/* YouTube Video URL */}
