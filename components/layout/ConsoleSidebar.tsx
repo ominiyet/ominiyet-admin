@@ -28,6 +28,7 @@ export type NavItem =
   | "rooms"
   | "fleet"
   | "activities"
+  | "gallery"
   | "for-kids"
   | "events"
   | "products"
@@ -65,6 +66,8 @@ export function ConsoleSidebar({
     pathname.startsWith("/fleet") || currentTab === "fleet";
   const isActivitiesActive =
     pathname.startsWith("/activities") || currentTab === "activities";
+  const isGalleryActive =
+    pathname.startsWith("/gallery") || currentTab === "gallery";
   const isForKidsActive =
     pathname.startsWith("/for-kids") || currentTab === "for-kids";
   const isEventsActive =
@@ -301,6 +304,32 @@ export function ConsoleSidebar({
                     />
                     {!collapsed && (
                       <span className="truncate">Activities</span>
+                    )}
+                  </div>
+                </Link>
+              </div>
+
+              {/* Item: Photo Gallery */}
+              <div className="relative group">
+                <Link
+                  href="/gallery"
+                  title={collapsed ? "Photo Gallery & Media" : undefined}
+                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
+                    isGalleryActive
+                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
+                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <ImageIcon
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isGalleryActive
+                          ? "text-[#1A73E8]"
+                          : "text-[#5F6368] group-hover:text-[#202124]"
+                      }`}
+                    />
+                    {!collapsed && (
+                      <span className="truncate">Photo Gallery</span>
                     )}
                   </div>
                 </Link>
