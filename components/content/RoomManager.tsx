@@ -463,7 +463,7 @@ export function RoomManager() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredRooms.map((room) => {
             const galleryCount = room.galleryImages
-              ? room.galleryImages.split("\n").filter(Boolean).length
+              ? room.galleryImages.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).length
               : 0;
             const featuresCount = room.features
               ? room.features.split("\n").filter(Boolean).length

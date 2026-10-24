@@ -23,11 +23,11 @@ export const MultiImageUploadInput: React.FC<MultiImageUploadInputProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Parse comma-separated list into array of trimmed strings
+  // Parse comma or newline separated list into array of trimmed strings
   const imageList = value
     ? value
-        .split(",")
-        .map((s) => s.trim())
+        .split(/[,\n]/)
+        .map((s) => s.trim().replace(/^["']|["']$/g, ""))
         .filter(Boolean)
     : [];
 
