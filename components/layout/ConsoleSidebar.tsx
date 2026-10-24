@@ -18,6 +18,7 @@ import {
   Calendar,
   ShoppingBag,
   MapPin,
+  Sparkles,
 } from "lucide-react";
 
 export type NavItem =
@@ -26,6 +27,7 @@ export type NavItem =
   | "packages"
   | "rooms"
   | "fleet"
+  | "activities"
   | "for-kids"
   | "events"
   | "products"
@@ -61,6 +63,8 @@ export function ConsoleSidebar({
     pathname.startsWith("/rooms") || currentTab === "rooms";
   const isFleetActive =
     pathname.startsWith("/fleet") || currentTab === "fleet";
+  const isActivitiesActive =
+    pathname.startsWith("/activities") || currentTab === "activities";
   const isForKidsActive =
     pathname.startsWith("/for-kids") || currentTab === "for-kids";
   const isEventsActive =
@@ -271,6 +275,32 @@ export function ConsoleSidebar({
                     />
                     {!collapsed && (
                       <span className="truncate">Vehicle Fleet</span>
+                    )}
+                  </div>
+                </Link>
+              </div>
+
+              {/* Item: Activities */}
+              <div className="relative group">
+                <Link
+                  href="/activities"
+                  title={collapsed ? "Activities & Experiences" : undefined}
+                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
+                    isActivitiesActive
+                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
+                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 truncate">
+                    <Sparkles
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isActivitiesActive
+                          ? "text-[#1A73E8]"
+                          : "text-[#5F6368] group-hover:text-[#202124]"
+                      }`}
+                    />
+                    {!collapsed && (
+                      <span className="truncate">Activities</span>
                     )}
                   </div>
                 </Link>
