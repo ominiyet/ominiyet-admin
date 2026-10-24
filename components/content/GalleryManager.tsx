@@ -38,6 +38,7 @@ export const GalleryManager: React.FC = () => {
   const [dragActive, setDragActive] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ completed: number; total: number } | null>(null);
   const [uploadCategory, setUploadCategory] = useState("Villa Sanctuary");
 
   // Single edit / preview modal
@@ -116,10 +117,20 @@ export const GalleryManager: React.FC = () => {
 
     try {
       setIsUploading(true);
-      showStatus("success", `Uploading ${pendingFiles.length} images... please wait.`);
+      setUploadProgress({ completed: 0, total: pendingFiles.length });
 
-      // 1. Upload images in bulk to R2 storage
-      const uploadedUrls = await uploadService.uploadImages(pendingFiles, "gallery");
+      // 1. Upload images in bulk safely with concurrency & progress tracking
+      const uploadedUrls = await uploadService.uploadImages(
+        pendingFiles,
+        "gallery",
+        (completed, total) => {
+          setUploadProgress({ completed, total });
+        }
+      );
+
+      if (uploadedUrls.length === 0) {
+        throw new Error("No images could be uploaded. Please verify image formats.");
+      }
 
       // 2. Batch create gallery records in database
       await galleryService.createBatchImages({
@@ -127,13 +138,15 @@ export const GalleryManager: React.FC = () => {
         category: uploadCategory,
       });
 
-      showStatus("success", `Successfully uploaded and added ${uploadedUrls.length} images to the gallery!`);
+      showStatus("success", `Successfully uploaded and added ${uploadedUrls.length} photos to the gallery!`);
       setPendingFiles([]);
+      setUploadProgress(null);
       await fetchImages();
     } catch (err: any) {
       showStatus("error", err?.message || "Failed to upload images. Please try again.");
     } finally {
       setIsUploading(false);
+      setUploadProgress(null);
     }
   };
 
@@ -373,6 +386,29 @@ export const GalleryManager: React.FC = () => {
               })}
             </div>
 
+            {/* Real-time upload progress indicator */}
+            {isUploading && uploadProgress && (
+              <div className="p-3.5 rounded-xl bg-[#E8F0FE] border border-[#C2E7FF] space-y-2">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#1A73E8]">
+                  <span className="flex items-center gap-1.5">
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Uploading photos to Cloudflare R2 storage...
+                  </span>
+                  <span>
+                    {uploadProgress.completed} of {uploadProgress.total} ({Math.round((uploadProgress.completed / Math.max(1, uploadProgress.total)) * 100)}%)
+                  </span>
+                </div>
+                <div className="w-full bg-[#C2E7FF] h-2.5 rounded-full overflow-hidden">
+                  <div
+                    className="bg-[#1A73E8] h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${Math.round((uploadProgress.completed / Math.max(1, uploadProgress.total)) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Upload Button */}
             <div className="flex justify-end pt-2">
               <button
@@ -384,7 +420,7 @@ export const GalleryManager: React.FC = () => {
                 {isUploading ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    Uploading to Gallery...
+                    Uploading ({uploadProgress?.completed || 0}/{uploadProgress?.total || pendingFiles.length})...
                   </>
                 ) : (
                   <>
