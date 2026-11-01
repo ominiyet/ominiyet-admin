@@ -1,16 +1,5 @@
-"use client";
-
-import { AdminConsoleLayout } from "../../components/layout/AdminConsoleLayout";
-import { DestinationManager } from "../../components/content/DestinationManager";
+import { redirect } from "next/navigation";
 
 export default function DestinationsAdminPage() {
-  return (
-    <AdminConsoleLayout
-      title="Manage Destinations & Highlights"
-      category="Platform Config"
-      parentHref="/destinations"
-    >
-      <DestinationManager />
-    </AdminConsoleLayout>
-  );
+  redirect("/packages");
 }

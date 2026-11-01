@@ -390,11 +390,22 @@ export function TourPackageManager() {
     }
     setItinerarySteps(steps);
 
+    // Match category with loaded database categories by slug or name or label
+    const matchedCategory = categories.find(
+      (c) =>
+        c.slug.toLowerCase() === (pkg.category || "").toLowerCase() ||
+        c.name.toLowerCase() === (pkg.category || "").toLowerCase() ||
+        (pkg.categoryLabel && c.name.toLowerCase() === pkg.categoryLabel.toLowerCase()) ||
+        (pkg.categoryLabel && c.slug.toLowerCase() === pkg.categoryLabel.toLowerCase())
+    );
+    const resolvedCategorySlug = matchedCategory ? matchedCategory.slug : pkg.category;
+    const resolvedCategoryLabel = matchedCategory ? matchedCategory.name : (pkg.categoryLabel || pkg.category);
+
     setTourFormData({
       slug: pkg.slug,
       title: pkg.title,
-      category: pkg.category,
-      categoryLabel: pkg.categoryLabel || "",
+      category: resolvedCategorySlug,
+      categoryLabel: resolvedCategoryLabel,
       badgeText: pkg.badgeText || "",
       badgeColor: pkg.badgeColor || "amber",
       days: pkg.days,
@@ -583,6 +594,15 @@ export function TourPackageManager() {
     );
   }, [categories, categorySearchQuery]);
 
+  // Helper to reliably match a package against a database category
+  const isPkgInCat = (p: TourPackageItem, cat: TourCategoryItem) => {
+    const pCat = (p.category || "").trim().toLowerCase();
+    const pLabel = (p.categoryLabel || "").trim().toLowerCase();
+    const cSlug = (cat.slug || "").trim().toLowerCase();
+    const cName = (cat.name || "").trim().toLowerCase();
+    return pCat === cSlug || pCat === cName || pLabel === cName || pLabel === cSlug;
+  };
+
   const filteredPackages = useMemo(() => {
     return packages.filter((pkg) => {
       const matchesSearch =
@@ -594,11 +614,18 @@ export function TourPackageManager() {
 
       const matchesCat =
         selectedCategoryFilter === "all" ||
-        pkg.category.toLowerCase() === selectedCategoryFilter.toLowerCase();
+        pkg.category.toLowerCase() === selectedCategoryFilter.toLowerCase() ||
+        (pkg.categoryLabel && pkg.categoryLabel.toLowerCase() === selectedCategoryFilter.toLowerCase()) ||
+        categories.some(
+          (c) =>
+            (c.slug.toLowerCase() === selectedCategoryFilter.toLowerCase() ||
+              c.name.toLowerCase() === selectedCategoryFilter.toLowerCase()) &&
+            isPkgInCat(pkg, c)
+        );
 
       return matchesSearch && matchesCat;
     });
-  }, [packages, tourSearchQuery, selectedCategoryFilter]);
+  }, [packages, tourSearchQuery, selectedCategoryFilter, categories]);
 
   return (
     <div className="space-y-6 pb-20 font-sans">
@@ -961,9 +988,7 @@ export function TourPackageManager() {
               </button>
 
               {categories.map((cat) => {
-                const count = packages.filter(
-                  (p) => p.category.toLowerCase() === cat.slug.toLowerCase()
-                ).length;
+                const count = packages.filter((p) => isPkgInCat(p, cat)).length;
                 return (
                   <button
                     key={cat.id}
@@ -1112,7 +1137,9 @@ export function TourPackageManager() {
                           <td className="py-3 px-4">
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#E8F0FE] text-[#1A73E8] border border-[#C2E7FF] rounded-full text-[11px] font-medium">
                               <Tag className="w-2.5 h-2.5" />
-                              {pkg.categoryLabel || pkg.category}
+                              {pkg.categoryLabel ||
+                                categories.find((c) => isPkgInCat(pkg, c))?.name ||
+                                pkg.category}
                             </span>
                           </td>
 
@@ -1422,10 +1449,12 @@ export function TourPackageManager() {
                         value={tourFormData.category}
                         onChange={(e) => {
                           const selectedSlug = e.target.value;
-                          const matched = categories.find((c) => c.slug === selectedSlug);
+                          const matched = categories.find(
+                            (c) => c.slug === selectedSlug || c.name === selectedSlug || c.id === selectedSlug
+                          );
                           setTourFormData((prev) => ({
                             ...prev,
-                            category: selectedSlug,
+                            category: matched ? matched.slug : selectedSlug,
                             categoryLabel: matched ? matched.name : selectedSlug,
                           }));
                         }}
@@ -1437,6 +1466,12 @@ export function TourPackageManager() {
                             {cat.name} {!cat.active ? "(Hidden)" : ""}
                           </option>
                         ))}
+                        {tourFormData.category &&
+                          !categories.some((c) => c.slug === tourFormData.category) && (
+                            <option value={tourFormData.category}>
+                              {tourFormData.categoryLabel || tourFormData.category}
+                            </option>
+                          )}
                       </select>
                       {categories.length === 0 && (
                         <p className="text-[10px] text-amber-600 mt-1">

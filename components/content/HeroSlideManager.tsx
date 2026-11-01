@@ -929,38 +929,62 @@ export function HeroSlideManager() {
                 alt={previewSlide.label}
                 className="absolute inset-0 w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#1A1A2E] via-[#1A1A2E]/70 to-transparent" />
-
-              <div className="absolute inset-0 p-6 flex flex-col justify-center max-w-lg z-10">
-                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 w-fit mb-2 uppercase">
-                  📍 {previewSlide.location}
-                </span>
-
-                <h2
-                  className={`font-bold text-white leading-tight mb-2 ${
-                    simulatorDevice === "mobile" ? "text-lg" : "text-xl sm:text-2xl"
+              {/* Full Page Gradient Overlay on Desktop */}
+              {simulatorDevice === "desktop" && (
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      "linear-gradient(105deg, #1A1A2E 0%, rgba(26,26,46,0.70) 42%, rgba(26,26,46,0.18) 100%)",
+                    zIndex: 2,
+                  }}
+                />
+              )}
+              <div className="absolute inset-0 p-4 sm:p-6 flex flex-col justify-center max-w-lg z-10 pointer-events-none">
+                <div
+                  className={`pointer-events-auto ${
+                    simulatorDevice === "mobile"
+                      ? "rounded-2xl backdrop-blur-md border border-white/15 shadow-2xl p-[15px] bg-[#1A1A2E]/30 w-full"
+                      : "w-fit"
                   }`}
+                  style={{
+                    maxWidth: 420,
+                  }}
                 >
-                  {previewSlide.label}
-                </h2>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 w-fit mb-2 uppercase">
+                    📍 {previewSlide.location}
+                  </span>
 
-                <div className="w-10 h-1 bg-[#FF6500] rounded-full mb-3" />
+                  <h2
+                    className={`font-bold text-white leading-tight mb-2 ${
+                      simulatorDevice === "mobile" ? "text-lg" : "text-xl sm:text-2xl"
+                    }`}
+                  >
+                    {previewSlide.label}
+                  </h2>
 
-                <p className="text-white/80 text-xs mb-4 line-clamp-2">
-                  {previewSlide.subTitle}
-                </p>
+                  <div className="w-10 h-1 bg-[#FF6500] rounded-full mb-3" />
 
-                <div className="flex flex-wrap gap-2">
-                  {previewSlide.showPrimaryButton && (
-                    <span className="px-3 py-1.5 rounded-md bg-[#FF6500] text-white text-xs font-semibold shadow-sm">
-                      {previewSlide.primaryButtonText}
-                    </span>
-                  )}
-                  {previewSlide.showSecondaryButton && (
-                    <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/30 text-white text-xs font-semibold">
-                      {previewSlide.secondaryButtonText}
-                    </span>
-                  )}
+                  <p className="text-white/80 text-xs mb-4 line-clamp-2">
+                    {previewSlide.subTitle}
+                  </p>
+
+                  <div className={`flex flex-wrap gap-2 ${simulatorDevice === "mobile" ? "w-full" : ""}`}>
+                    {previewSlide.showPrimaryButton && (
+                      <span className={`px-3 py-1.5 rounded-md bg-[#FF6500] text-white text-xs font-semibold shadow-sm text-center ${
+                        simulatorDevice === "mobile" ? "w-full" : ""
+                      }`}>
+                        {previewSlide.primaryButtonText}
+                      </span>
+                    )}
+                    {previewSlide.showSecondaryButton && (
+                      <span className={`px-3 py-1.5 rounded-md bg-white/10 border border-white/30 text-white text-xs font-semibold text-center ${
+                        simulatorDevice === "mobile" ? "w-full" : ""
+                      }`}>
+                        {previewSlide.secondaryButtonText}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1031,38 +1055,62 @@ export function HeroSlideManager() {
                 playsInline
                 className="absolute inset-0 w-full h-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#1A1A2E] via-[#1A1A2E]/70 to-transparent" />
-
-              <div className="absolute inset-0 p-6 flex flex-col justify-center max-w-lg z-10">
-                <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 w-fit mb-2 uppercase">
-                  📍 {heroSetting.videoLocation}
-                </span>
-
-                <h2
-                  className={`font-bold text-white leading-tight mb-2 ${
-                    simulatorDevice === "mobile" ? "text-lg" : "text-xl sm:text-2xl"
+              {/* Full Page Gradient Overlay on Desktop */}
+              {simulatorDevice === "desktop" && (
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      "linear-gradient(105deg, #1A1A2E 0%, rgba(26,26,46,0.70) 42%, rgba(26,26,46,0.18) 100%)",
+                    zIndex: 2,
+                  }}
+                />
+              )}
+              <div className="absolute inset-0 p-4 sm:p-6 flex flex-col justify-center max-w-lg z-10 pointer-events-none">
+                <div
+                  className={`pointer-events-auto ${
+                    simulatorDevice === "mobile"
+                      ? "rounded-2xl backdrop-blur-md border border-white/15 shadow-2xl p-[15px] bg-[#1A1A2E]/30 w-full"
+                      : "w-fit"
                   }`}
+                  style={{
+                    maxWidth: 420,
+                  }}
                 >
-                  {heroSetting.videoTitle}
-                </h2>
+                  <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/30 w-fit mb-2 uppercase">
+                    📍 {heroSetting.videoLocation}
+                  </span>
 
-                <div className="w-10 h-1 bg-[#FF6500] rounded-full mb-3" />
+                  <h2
+                    className={`font-bold text-white leading-tight mb-2 ${
+                      simulatorDevice === "mobile" ? "text-lg" : "text-xl sm:text-2xl"
+                    }`}
+                  >
+                    {heroSetting.videoTitle}
+                  </h2>
 
-                <p className="text-white/80 text-xs mb-4 line-clamp-2">
-                  {heroSetting.videoSubTitle}
-                </p>
+                  <div className="w-10 h-1 bg-[#FF6500] rounded-full mb-3" />
 
-                <div className="flex flex-wrap gap-2">
-                  {heroSetting.videoShowPrimaryButton && (
-                    <span className="px-3 py-1.5 rounded-md bg-[#FF6500] text-white text-xs font-semibold shadow-sm">
-                      {heroSetting.videoPrimaryButtonText}
-                    </span>
-                  )}
-                  {heroSetting.videoShowSecondaryButton && (
-                    <span className="px-3 py-1.5 rounded-md bg-white/10 border border-white/30 text-white text-xs font-semibold">
-                      {heroSetting.videoSecondaryButtonText}
-                    </span>
-                  )}
+                  <p className="text-white/80 text-xs mb-4 line-clamp-2">
+                    {heroSetting.videoSubTitle}
+                  </p>
+
+                  <div className={`flex flex-wrap gap-2 ${simulatorDevice === "mobile" ? "w-full" : ""}`}>
+                    {heroSetting.videoShowPrimaryButton && (
+                      <span className={`px-3 py-1.5 rounded-md bg-[#FF6500] text-white text-xs font-semibold shadow-sm text-center ${
+                        simulatorDevice === "mobile" ? "w-full" : ""
+                      }`}>
+                        {heroSetting.videoPrimaryButtonText}
+                      </span>
+                    )}
+                    {heroSetting.videoShowSecondaryButton && (
+                      <span className={`px-3 py-1.5 rounded-md bg-white/10 border border-white/30 text-white text-xs font-semibold text-center ${
+                        simulatorDevice === "mobile" ? "w-full" : ""
+                      }`}>
+                        {heroSetting.videoSecondaryButtonText}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

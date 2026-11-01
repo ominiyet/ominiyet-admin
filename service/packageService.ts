@@ -64,11 +64,46 @@ export interface TourPackageFormData {
 
 export const packageService = {
   /**
-   * Fetch all tour packages (both active and inactive) for admin console.
+   * Fetch all tour packages (both active and inactive) for admin console from database.
    */
   async getAllPackages(): Promise<TourPackageItem[]> {
-    const res = await http.get<TourPackageItem[]>("/api/v1/admin/packages");
-    return res.data;
+    // 1. Try Admin authenticated endpoint
+    try {
+      const res = await http.get<TourPackageItem[]>("/api/v1/admin/packages");
+      if (Array.isArray(res?.data) && res.data.length > 0) {
+        return normalizePackages(res.data);
+      }
+    } catch (err) {
+      console.warn("Admin packages fetch failed, trying public endpoint...", err);
+    }
+
+    // 2. Try Public endpoint from current API base
+    try {
+      const pubRes = await http.get<TourPackageItem[]>("/api/v1/public/packages", { skipAuth: true });
+      if (Array.isArray(pubRes?.data) && pubRes.data.length > 0) {
+        return normalizePackages(pubRes.data);
+      }
+    } catch (err) {
+      console.warn("Local public packages fetch failed, trying production API...", err);
+    }
+
+    // 3. Fallback to production live API (database)
+    try {
+      const prodRes = await fetch("https://api.ominiyet.com/api/v1/public/packages", {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      });
+      if (prodRes.ok) {
+        const json = await prodRes.json();
+        if (Array.isArray(json?.data) && json.data.length > 0) {
+          return normalizePackages(json.data);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load tour packages from database fallback:", err);
+    }
+
+    return [];
   },
 
   /**
@@ -117,3 +152,36 @@ export const packageService = {
     await http.put("/api/v1/admin/packages/reorder", orderedIds);
   },
 };
+
+function normalizePackages(items: any[]): TourPackageItem[] {
+  return items.map((p, idx) => ({
+    id: String(p.id || p.slug || `pkg-${idx}`),
+    slug: String(p.slug || "").trim(),
+    title: String(p.title || "").trim(),
+    category: String(p.category || "").trim(),
+    categoryLabel: p.categoryLabel || p.category || "",
+    badgeText: p.badgeText || "",
+    badgeColor: p.badgeColor || "amber",
+    days: p.days || "",
+    pax: p.pax || "",
+    vehicleType: p.vehicleType || "",
+    price: p.price,
+    pricePer: p.pricePer || "per person",
+    imageUrl: p.imageUrl || "",
+    galleryImages: p.galleryImages || "",
+    youtubeVideoUrl: p.youtubeVideoUrl || "",
+    route: p.route || "",
+    overview: p.overview || "",
+    inclusions: p.inclusions || "",
+    itinerary: p.itinerary || "",
+    hotels: p.hotels || "",
+    locationName: p.locationName || "",
+    latitude: p.latitude,
+    longitude: p.longitude,
+    displayOrder: typeof p.displayOrder === "number" ? p.displayOrder : idx + 1,
+    active: p.active !== undefined ? Boolean(p.active) : Boolean(p.isActive ?? true),
+    createdAt: p.createdAt,
+    updatedAt: p.updatedAt,
+  })).sort((a, b) => a.displayOrder - b.displayOrder);
+}
+

@@ -17,13 +17,11 @@ import {
   Smile,
   Calendar,
   ShoppingBag,
-  MapPin,
   Sparkles,
 } from "lucide-react";
 
 export type NavItem =
   | "hero"
-  | "destinations"
   | "packages"
   | "rooms"
   | "fleet"
@@ -56,8 +54,6 @@ export function ConsoleSidebar({
 
   const isHeroActive =
     pathname === "/" || pathname === "/hero" || pathname.startsWith("/hero/") || currentTab === "hero";
-  const isDestinationsActive =
-    pathname.startsWith("/destinations") || currentTab === "destinations";
   const isPackagesActive =
     pathname.startsWith("/packages") || currentTab === "packages";
   const isRoomsActive =
@@ -200,32 +196,6 @@ export function ConsoleSidebar({
                     />
                     {!collapsed && (
                       <span className="truncate">Tour Packages</span>
-                    )}
-                  </div>
-                </Link>
-              </div>
-
-              {/* Item 3: Manage Destinations & Highlights */}
-              <div className="relative group">
-                <Link
-                  href="/destinations"
-                  title={collapsed ? "Manage Destinations & Highlights" : undefined}
-                  className={`w-full flex items-center px-3 py-2 text-xs font-medium transition-colors cursor-pointer rounded-r-full rounded-l-md ${
-                    isDestinationsActive
-                      ? "bg-[#E8F0FE] text-[#1A73E8] font-semibold"
-                      : "text-[#3C4043] hover:bg-[#F1F3F4] hover:text-[#202124]"
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <MapPin
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        isDestinationsActive
-                          ? "text-[#1A73E8]"
-                          : "text-[#5F6368] group-hover:text-[#202124]"
-                      }`}
-                    />
-                    {!collapsed && (
-                      <span className="truncate">Destinations</span>
                     )}
                   </div>
                 </Link>
